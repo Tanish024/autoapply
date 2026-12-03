@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "ApplyPilot",
+  "version": "0.1.0",
+  "description": "Sets Wellfound filters, scores jobs against your resume with Claude, and autofills Wellfound, Greenhouse, Lever, and Ashby forms without auto-submitting.",
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://wellfound.com/*",
+    "https://*.wellfound.com/*",
+    "https://boards.greenhouse.io/*",
+    "https://job-boards.greenhouse.io/*",
+    "https://jobs.lever.co/*",
+    "https://jobs.ashbyhq.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup/index.html",
+    "default_title": "ApplyPilot"
+  },
+  "options_page": "src/options/index.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://wellfound.com/*",
+        "https://*.wellfound.com/*",
+        "https://boards.greenhouse.io/*",
+        "https://job-boards.greenhouse.io/*",
+        "https://jobs.lever.co/*",
+        "https://jobs.ashbyhq.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
