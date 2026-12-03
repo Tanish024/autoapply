@@ -10,6 +10,7 @@ import type {
 import { detectPlatform, getPlatformLabel } from "../lib/platform";
 import {
   getProfile,
+  getResumes,
   getSearchPreferences,
   upsertTrackedApplication
 } from "../lib/storage";
@@ -127,17 +128,19 @@ export function App() {
     try {
       setBusy(true);
       setStatus("Autofilling application fields...");
-      const profile = await getProfile();
+      const [profile, resumes] = await Promise.all([getProfile(), getResumes()]);
+      const defaultResume = resumes.find((r) => r.isDefault) ?? resumes[0] ?? null;
       const res = await sendToActiveTab<AutofillResult>({
         type: "AUTOFILL_FORM",
-        profile
+        profile,
+        resume: defaultResume
       });
       if (!res.ok || !res.data) {
         setStatus(res.error ?? "Autofill failed.");
         return;
       }
       setStatus(
-        `Filled ${res.data.filledCount} field(s). Please review carefully before submitting.`
+        `${res.data.filledCount} filled, ${res.data.skippedFields.length} skipped. Review before submitting.`
       );
     } catch (error) {
       console.error("Autofill action error:", error);

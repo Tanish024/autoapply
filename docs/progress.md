@@ -3,17 +3,22 @@
 ## Completed
 - **Project Scaffold & MV3 Setup**: TypeScript, Vite multi-entry, React, ESLint, Vitest, minimum permissions (`storage`, `activeTab`, `scripting`) and restricted host permissions (Wellfound, Greenhouse, Lever, Ashby; no `<all_urls>`, no LinkedIn).
 - **Profile Vault & Search Preferences**:
-  - Defined `Profile` (personal info, links, `education[]`, `experience[]`, `projects[]`, `skills[]`, `workAuthorization`, `noticePeriod`, `expectedSalary`, `yearsOfExperience`, optional `eeo` answers defaulting to `"Decline to answer"`) and `SearchPreferences` (`roles[]`, `locations[]`, `remote`, `experienceLevel`, `companySize`, `keywordsInclude[]`, `keywordsExclude[]`) in `/src/types/index.ts`.
-  - Implemented `chrome.storage.local` helpers in `/src/lib/storage.ts` including multi-resume vault (`StoredResume` base64 storage, labels, default selection) and JSON import/export (`exportProfileBundle`, `importProfileBundle`).
-  - Built `/src/lib/resumeParser.ts` using `pdfjs-dist` (`extractTextFromPdfBytes`) and a rule-based extractor (`parseResumeText`) for email, phone, links, and skills.
-  - Updated `/src/options/App.tsx` with multi-section forms for Profile, SearchPreferences, Resume Vault (upload PDF as base64, "Parse resume" into form for user review before saving), and JSON Import/Export.
-  - Added Vitest unit tests in `/tests/storage.test.ts` and `/tests/resumeParser.test.ts`.
+  - Defined `Profile` and `SearchPreferences` in `/src/types/index.ts`.
+  - Implemented `chrome.storage.local` helpers, multi-resume PDF base64 vault, and JSON import/export in `/src/lib/storage.ts`.
+  - Built `/src/lib/resumeParser.ts` (`pdfjs-dist` + rule-based extractor) and updated `/src/options/App.tsx`.
+- **Autofill Engine**:
+  - Created `/src/lib/fieldMap.ts` mapping keyword patterns (`firstName`, `lastName`, `fullName`, `email`, `phone`, `location`, `github`, `linkedin`, `portfolio`, `workAuthorization`, `sponsorship`, `noticePeriod`, `expectedSalary`, `yearsOfExperience`, `howDidYouHear`, `eeo*`) to `Profile` fields.
+  - Built site-agnostic `/src/content/autofillEngine.ts` detecting `inputs`, `textareas`, `selects`, `radios`, `checkboxes`, and `file` inputs by label, `aria-label`, `placeholder`, `name`, `id`, and nearby text.
+  - Implemented React/Vue-safe native value setters with `input`, `change`, and `blur` events, fuzzy option matching for selects/radios, `DataTransfer` PDF resume file assignment, light-green/yellow field highlighting, and strict no-overwrite protection.
+  - Added per-site adapters in `/src/content/adapters/` (`wellfound.ts`, `greenhouse.ts`, `lever.ts`, `ashby.ts`, `index.ts`).
+  - Updated `/src/popup/App.tsx` to pass the default resume and display `"X filled, Y skipped"`.
+  - Added `jsdom` unit tests in `/tests/fieldMap.test.ts` and `/tests/autofillEngine.test.ts`.
 
 ## Assumptions
-- `pdf.js` worker is loaded via `new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url)` so it bundles cleanly in Vite for extension pages.
-- LinkedIn URLs found during resume parsing are filtered out to adhere to Global Rule 5 (no LinkedIn support).
-- `Profile` and `SearchPreferences` are exported/imported together in a single versioned JSON bundle (`ProfileExportBundle`).
+- `howDidYouHear` defaults to `"Job Board"` when not explicitly configured in `Profile`.
+- `sponsorship` defaults to `"No"` unless `workAuthorization` mentions sponsorship.
+- Resume file inputs are matched when descriptor contains `resume`/`cv` or when there is a single file input on the form.
 
 ## Remaining / Next
-- Load unpacked `dist/` in Chrome (`chrome://extensions`) and test PDF upload/parsing and live Wellfound/Greenhouse/Lever/Ashby autofill end-to-end.
-- Enhance Wellfound filter application and ATS form field mapping for multi-page/custom dropdown fields as needed.
+- Load unpacked `dist/` in Chrome (`chrome://extensions`) and verify live Wellfound, Greenhouse, Lever, and Ashby forms.
+- Implement job scoring UI enhancements on Wellfound / ATS pages if needed.

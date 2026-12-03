@@ -1,6 +1,7 @@
 import type { ExtensionMessage, MessageResponse } from "../types";
 import { detectPlatform } from "../lib/platform";
-import { autofillFormFields } from "../lib/formFiller";
+import { runAutofillEngine } from "./autofillEngine";
+import { getSiteAdapter } from "./adapters";
 import {
   applyWellfoundFilters,
   extractWellfoundJobs,
@@ -60,7 +61,8 @@ function handleContentMessage(
 
     if (message.type === "AUTOFILL_FORM") {
       // Strictly fills fields only — never submits or clicks Apply.
-      const result = autofillFormFields(document, message.profile, platform);
+      const adapter = getSiteAdapter(platform);
+      const result = runAutofillEngine(document, message.profile, message.resume ?? null, adapter);
       sendResponse({ ok: true, data: result });
       return false;
     }

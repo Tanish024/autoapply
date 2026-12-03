@@ -143,7 +143,7 @@ export type ExtensionMessage =
   | { type: "APPLY_WELLFOUND_FILTERS"; filters: SearchPreferences }
   | { type: "EXTRACT_JOBS" }
   | { type: "RENDER_JOB_SCORES"; scores: JobScore[] }
-  | { type: "AUTOFILL_FORM"; profile: Profile }
+  | { type: "AUTOFILL_FORM"; profile: Profile; resume?: StoredResume | null }
   | { type: "SCORE_JOBS"; jobs: JobPosting[] };
 
 /** Standard response envelope for extension messages. */
