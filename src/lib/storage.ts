@@ -1,28 +1,54 @@
-import type { SearchFilters, TrackedApplication, UserProfile } from "../types";
+import type {
+  Profile,
+  ProfileExportBundle,
+  SearchPreferences,
+  StoredResume,
+  TrackedApplication
+} from "../types";
 
-const STORAGE_KEYS = {
+export const STORAGE_KEYS = {
   API_KEY: "applypilot_claude_api_key",
   PROFILE: "applypilot_user_profile",
-  FILTERS: "applypilot_search_filters",
+  SEARCH_PREFS: "applypilot_search_preferences",
+  RESUMES: "applypilot_resumes",
   TRACKER: "applypilot_tracked_applications"
 } as const;
 
-export const DEFAULT_PROFILE: UserProfile = {
+export const DEFAULT_PROFILE: Profile = {
   fullName: "",
   email: "",
   phone: "",
   location: "",
-  portfolioUrl: "",
-  githubUrl: "",
+  links: {
+    portfolioUrl: "",
+    githubUrl: "",
+    otherUrls: []
+  },
+  education: [],
+  experience: [],
+  projects: [],
+  skills: [],
   workAuthorization: "Authorized to work",
+  noticePeriod: "",
+  expectedSalary: "",
+  yearsOfExperience: "",
+  eeo: {
+    gender: "Decline to answer",
+    ethnicity: "Decline to answer",
+    veteranStatus: "Decline to answer",
+    disabilityStatus: "Decline to answer"
+  },
   resumeText: ""
 };
 
-export const DEFAULT_FILTERS: SearchFilters = {
-  role: "",
-  location: "",
-  remoteOnly: false,
-  minSalary: ""
+export const DEFAULT_SEARCH_PREFERENCES: SearchPreferences = {
+  roles: [],
+  locations: [],
+  remote: false,
+  experienceLevel: "",
+  companySize: "",
+  keywordsInclude: [],
+  keywordsExclude: []
 };
 
 /** Reads the user's Claude API key from chrome.storage.local. */
@@ -46,46 +72,184 @@ export async function saveApiKey(apiKey: string): Promise<void> {
   }
 }
 
-/** Reads the user profile and resume text from chrome.storage.local. */
-export async function getUserProfile(): Promise<UserProfile> {
+/** Reads the candidate Profile from chrome.storage.local with safe defaults. */
+export async function getProfile(): Promise<Profile> {
   try {
     const result = await chrome.storage.local.get(STORAGE_KEYS.PROFILE);
-    const stored = result[STORAGE_KEYS.PROFILE] as Partial<UserProfile> | undefined;
-    return { ...DEFAULT_PROFILE, ...(stored ?? {}) };
+    const stored = result[STORAGE_KEYS.PROFILE] as Partial<Profile> | undefined;
+    return {
+      ...DEFAULT_PROFILE,
+      ...(stored ?? {}),
+      links: { ...DEFAULT_PROFILE.links, ...(stored?.links ?? {}) },
+      eeo: { ...DEFAULT_PROFILE.eeo, ...(stored?.eeo ?? {}) },
+      education: Array.isArray(stored?.education) ? stored.education : [],
+      experience: Array.isArray(stored?.experience) ? stored.experience : [],
+      projects: Array.isArray(stored?.projects) ? stored.projects : [],
+      skills: Array.isArray(stored?.skills) ? stored.skills : []
+    };
   } catch (error) {
-    console.error("Failed to read user profile:", error);
+    console.error("Failed to read profile:", error);
     return { ...DEFAULT_PROFILE };
   }
 }
 
-/** Saves the user profile and resume text to chrome.storage.local. */
-export async function saveUserProfile(profile: UserProfile): Promise<void> {
+/** Saves the candidate Profile to chrome.storage.local. */
+export async function saveProfile(profile: Profile): Promise<void> {
   try {
     await chrome.storage.local.set({ [STORAGE_KEYS.PROFILE]: profile });
   } catch (error) {
-    console.error("Failed to save user profile:", error);
+    console.error("Failed to save profile:", error);
     throw error;
   }
 }
 
-/** Reads Wellfound search filter preferences from chrome.storage.local. */
-export async function getSearchFilters(): Promise<SearchFilters> {
+/** Reads SearchPreferences from chrome.storage.local. */
+export async function getSearchPreferences(): Promise<SearchPreferences> {
   try {
-    const result = await chrome.storage.local.get(STORAGE_KEYS.FILTERS);
-    const stored = result[STORAGE_KEYS.FILTERS] as Partial<SearchFilters> | undefined;
-    return { ...DEFAULT_FILTERS, ...(stored ?? {}) };
+    const result = await chrome.storage.local.get(STORAGE_KEYS.SEARCH_PREFS);
+    const stored = result[STORAGE_KEYS.SEARCH_PREFS] as Partial<SearchPreferences> | undefined;
+    return {
+      ...DEFAULT_SEARCH_PREFERENCES,
+      ...(stored ?? {}),
+      roles: Array.isArray(stored?.roles) ? stored.roles : [],
+      locations: Array.isArray(stored?.locations) ? stored.locations : [],
+      keywordsInclude: Array.isArray(stored?.keywordsInclude) ? stored.keywordsInclude : [],
+      keywordsExclude: Array.isArray(stored?.keywordsExclude) ? stored.keywordsExclude : []
+    };
   } catch (error) {
-    console.error("Failed to read search filters:", error);
-    return { ...DEFAULT_FILTERS };
+    console.error("Failed to read search preferences:", error);
+    return { ...DEFAULT_SEARCH_PREFERENCES };
   }
 }
 
-/** Saves Wellfound search filter preferences to chrome.storage.local. */
-export async function saveSearchFilters(filters: SearchFilters): Promise<void> {
+/** Saves SearchPreferences to chrome.storage.local. */
+export async function saveSearchPreferences(prefs: SearchPreferences): Promise<void> {
   try {
-    await chrome.storage.local.set({ [STORAGE_KEYS.FILTERS]: filters });
+    await chrome.storage.local.set({ [STORAGE_KEYS.SEARCH_PREFS]: prefs });
   } catch (error) {
-    console.error("Failed to save search filters:", error);
+    console.error("Failed to save search preferences:", error);
+    throw error;
+  }
+}
+
+/** Reads all stored PDF resumes from chrome.storage.local. */
+export async function getResumes(): Promise<StoredResume[]> {
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.RESUMES);
+    const list = result[STORAGE_KEYS.RESUMES];
+    return Array.isArray(list) ? (list as StoredResume[]) : [];
+  } catch (error) {
+    console.error("Failed to read resumes:", error);
+    return [];
+  }
+}
+
+/** Saves a new or updated resume to chrome.storage.local, enforcing a single default. */
+export async function saveResume(resume: StoredResume): Promise<StoredResume[]> {
+  try {
+    const existing = await getResumes();
+    const shouldBeDefault = resume.isDefault || existing.length === 0;
+    const normalized = existing.map((item) =>
+      shouldBeDefault ? { ...item, isDefault: false } : item
+    );
+    const idx = normalized.findIndex((item) => item.id === resume.id);
+    const entry: StoredResume = { ...resume, isDefault: shouldBeDefault };
+    if (idx >= 0) {
+      normalized[idx] = entry;
+    } else {
+      normalized.push(entry);
+    }
+    await chrome.storage.local.set({ [STORAGE_KEYS.RESUMES]: normalized });
+    return normalized;
+  } catch (error) {
+    console.error("Failed to save resume:", error);
+    throw error;
+  }
+}
+
+/** Sets a specific resume ID as the default resume. */
+export async function setDefaultResume(id: string): Promise<StoredResume[]> {
+  try {
+    const existing = await getResumes();
+    const updated = existing.map((item) => ({
+      ...item,
+      isDefault: item.id === id
+    }));
+    await chrome.storage.local.set({ [STORAGE_KEYS.RESUMES]: updated });
+    return updated;
+  } catch (error) {
+    console.error("Failed to set default resume:", error);
+    throw error;
+  }
+}
+
+/** Deletes a stored resume by ID and reassigns default if needed. */
+export async function deleteResume(id: string): Promise<StoredResume[]> {
+  try {
+    const existing = await getResumes();
+    const remaining = existing.filter((item) => item.id !== id);
+    if (remaining.length > 0 && !remaining.some((item) => item.isDefault)) {
+      remaining[0] = { ...remaining[0], isDefault: true };
+    }
+    await chrome.storage.local.set({ [STORAGE_KEYS.RESUMES]: remaining });
+    return remaining;
+  } catch (error) {
+    console.error("Failed to delete resume:", error);
+    throw error;
+  }
+}
+
+/** Returns the default resume's extracted text, falling back to profile.resumeText. */
+export async function getActiveResumeText(): Promise<string> {
+  try {
+    const [resumes, profile] = await Promise.all([getResumes(), getProfile()]);
+    const defaultResume = resumes.find((r) => r.isDefault) ?? resumes[0];
+    return defaultResume?.extractedText?.trim() || profile.resumeText.trim();
+  } catch (error) {
+    console.error("Failed to get active resume text:", error);
+    return "";
+  }
+}
+
+/** Exports Profile and SearchPreferences as a serialized JSON string. */
+export function exportProfileBundle(profile: Profile, searchPreferences: SearchPreferences): string {
+  try {
+    const bundle: ProfileExportBundle = {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      profile,
+      searchPreferences
+    };
+    return JSON.stringify(bundle, null, 2);
+  } catch (error) {
+    console.error("Failed to export profile bundle:", error);
+    throw error;
+  }
+}
+
+/** Parses and validates a JSON profile export bundle. */
+export function importProfileBundle(jsonText: string): {
+  profile: Profile;
+  searchPreferences: SearchPreferences;
+} {
+  try {
+    const parsed = JSON.parse(jsonText) as Partial<ProfileExportBundle>;
+    if (!parsed.profile || typeof parsed.profile !== "object") {
+      throw new Error("Invalid JSON: missing 'profile' object.");
+    }
+    const profile: Profile = {
+      ...DEFAULT_PROFILE,
+      ...parsed.profile,
+      links: { ...DEFAULT_PROFILE.links, ...(parsed.profile.links ?? {}) },
+      eeo: { ...DEFAULT_PROFILE.eeo, ...(parsed.profile.eeo ?? {}) }
+    };
+    const searchPreferences: SearchPreferences = {
+      ...DEFAULT_SEARCH_PREFERENCES,
+      ...(parsed.searchPreferences ?? {})
+    };
+    return { profile, searchPreferences };
+  } catch (error) {
+    console.error("Failed to import profile bundle:", error);
     throw error;
   }
 }

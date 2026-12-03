@@ -1,15 +1,20 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { autofillFormFields } from "../src/lib/formFiller";
-import type { UserProfile } from "../src/types";
+import { DEFAULT_PROFILE } from "../src/lib/storage";
+import type { Profile } from "../src/types";
 
-const SAMPLE_PROFILE: UserProfile = {
+const SAMPLE_PROFILE: Profile = {
+  ...DEFAULT_PROFILE,
   fullName: "Ada Lovelace",
   email: "ada@example.com",
   phone: "555-0100",
   location: "London",
-  portfolioUrl: "https://ada.dev",
-  githubUrl: "https://github.com/ada",
+  links: {
+    portfolioUrl: "https://ada.dev",
+    githubUrl: "https://github.com/ada",
+    otherUrls: []
+  },
   workAuthorization: "Authorized to work",
   resumeText: "TypeScript, React"
 };

@@ -1,22 +1,19 @@
 # ApplyPilot Progress
 
 ## Completed
-- Initialized Manifest V3 Chrome extension project with TypeScript, Vite (multi-entry), React, ESLint, and Vitest.
-- Configured minimum permissions in `public/manifest.json` (`storage`, `activeTab`, `scripting`) and restricted host permissions (`wellfound.com`, `boards.greenhouse.io`, `job-boards.greenhouse.io`, `jobs.lever.co`, `jobs.ashbyhq.com`), with no `<all_urls>` and no LinkedIn support.
-- Created `/src/types/index.ts` for shared types (`UserProfile`, `SearchFilters`, `JobPosting`, `JobScore`, `TrackedApplication`, `ExtensionMessage`).
-- Created `/src/lib/storage.ts` for local-only persistence in `chrome.storage.local` (Claude API key, user profile/resume, Wellfound filters, and application tracker).
-- Created `/src/lib/platform.ts` for strict URL platform detection.
-- Created `/src/lib/claude.ts` for user-triggered job scoring against the user's resume using their own Claude API key.
-- Created `/src/lib/formFiller.ts` for safe form autofill across Wellfound, Greenhouse, Lever, and Ashby without ever clicking Submit/Apply.
-- Implemented `/src/content/` (`wellfound.ts`, `ats.ts`, `index.ts`) and `/src/background/index.ts` with strictly user-triggered actions in the active tab (no background crawling, scheduled scraping, or multi-tab automation).
-- Built React UI pages for `/src/popup`, `/src/options`, and `/src/tracker`.
-- Added unit tests in `/tests/` (`platform.test.ts`, `formFiller.test.ts`, `claude.test.ts`).
+- **Project Scaffold & MV3 Setup**: TypeScript, Vite multi-entry, React, ESLint, Vitest, minimum permissions (`storage`, `activeTab`, `scripting`) and restricted host permissions (Wellfound, Greenhouse, Lever, Ashby; no `<all_urls>`, no LinkedIn).
+- **Profile Vault & Search Preferences**:
+  - Defined `Profile` (personal info, links, `education[]`, `experience[]`, `projects[]`, `skills[]`, `workAuthorization`, `noticePeriod`, `expectedSalary`, `yearsOfExperience`, optional `eeo` answers defaulting to `"Decline to answer"`) and `SearchPreferences` (`roles[]`, `locations[]`, `remote`, `experienceLevel`, `companySize`, `keywordsInclude[]`, `keywordsExclude[]`) in `/src/types/index.ts`.
+  - Implemented `chrome.storage.local` helpers in `/src/lib/storage.ts` including multi-resume vault (`StoredResume` base64 storage, labels, default selection) and JSON import/export (`exportProfileBundle`, `importProfileBundle`).
+  - Built `/src/lib/resumeParser.ts` using `pdfjs-dist` (`extractTextFromPdfBytes`) and a rule-based extractor (`parseResumeText`) for email, phone, links, and skills.
+  - Updated `/src/options/App.tsx` with multi-section forms for Profile, SearchPreferences, Resume Vault (upload PDF as base64, "Parse resume" into form for user review before saving), and JSON Import/Export.
+  - Added Vitest unit tests in `/tests/storage.test.ts` and `/tests/resumeParser.test.ts`.
 
 ## Assumptions
-- Used plain Vite multi-entry build instead of CRXJS for deterministic MV3 bundling with Vite 6 and TypeScript 5.7.
-- Used `anthropic-dangerous-direct-browser-access: true` header for direct user-triggered Claude API calls from the extension background worker so no external proxy or extra host permission is needed.
-- Wellfound, Greenhouse, Lever, and Ashby DOM selectors use resilient attribute/role fallbacks since live DOM structures can vary across job boards.
+- `pdf.js` worker is loaded via `new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url)` so it bundles cleanly in Vite for extension pages.
+- LinkedIn URLs found during resume parsing are filtered out to adhere to Global Rule 5 (no LinkedIn support).
+- `Profile` and `SearchPreferences` are exported/imported together in a single versioned JSON bundle (`ProfileExportBundle`).
 
 ## Remaining / Next
-- Load unpacked `dist/` in Chrome (`chrome://extensions`) and verify live DOM selectors against active Wellfound, Greenhouse, Lever, and Ashby application pages.
-- Optionally add extension icons in `public/` if desired for Chrome Web Store packaging.
+- Load unpacked `dist/` in Chrome (`chrome://extensions`) and test PDF upload/parsing and live Wellfound/Greenhouse/Lever/Ashby autofill end-to-end.
+- Enhance Wellfound filter application and ATS form field mapping for multi-page/custom dropdown fields as needed.

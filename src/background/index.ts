@@ -1,5 +1,5 @@
 import type { ExtensionMessage, MessageResponse } from "../types";
-import { getApiKey, getUserProfile } from "../lib/storage";
+import { getActiveResumeText, getApiKey } from "../lib/storage";
 import { scoreJobsWithClaude } from "../lib/claude";
 
 /** Handles user-triggered background requests (no background crawling or timers). */
@@ -8,8 +8,8 @@ async function processBackgroundMessage(
 ): Promise<MessageResponse> {
   try {
     if (message.type === "SCORE_JOBS") {
-      const [apiKey, profile] = await Promise.all([getApiKey(), getUserProfile()]);
-      const scores = await scoreJobsWithClaude(apiKey, profile.resumeText, message.jobs);
+      const [apiKey, resumeText] = await Promise.all([getApiKey(), getActiveResumeText()]);
+      const scores = await scoreJobsWithClaude(apiKey, resumeText, message.jobs);
       return { ok: true, data: scores };
     }
     return { ok: false, error: "Unsupported background message." };

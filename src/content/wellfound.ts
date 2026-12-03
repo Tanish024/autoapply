@@ -1,42 +1,36 @@
-import type { JobPosting, JobScore, SearchFilters } from "../types";
+import type { JobPosting, JobScore, SearchPreferences } from "../types";
 import { setNativeInputValue } from "../lib/formFiller";
 
-/** Applies user-configured search filters to the currently open Wellfound jobs page. */
-export function applyWellfoundFilters(filters: SearchFilters): { applied: string[] } {
+/** Applies user-configured search preferences to the currently open Wellfound jobs page. */
+export function applyWellfoundFilters(filters: SearchPreferences): { applied: string[] } {
   const applied: string[] = [];
   try {
+    const primaryRole = filters.roles[0]?.trim() ?? "";
     const roleInput = document.querySelector<HTMLInputElement>(
       "input[placeholder*='role' i], input[placeholder*='title' i], input[name*='role' i], input[aria-label*='role' i]"
     );
-    if (roleInput && filters.role.trim()) {
-      setNativeInputValue(roleInput, filters.role.trim());
+    if (roleInput && primaryRole) {
+      setNativeInputValue(roleInput, primaryRole);
       applied.push("role");
     }
 
+    const primaryLocation = filters.locations[0]?.trim() ?? "";
     const locationInput = document.querySelector<HTMLInputElement>(
       "input[placeholder*='location' i], input[name*='location' i], input[aria-label*='location' i]"
     );
-    if (locationInput && filters.location.trim()) {
-      setNativeInputValue(locationInput, filters.location.trim());
+    if (locationInput && primaryLocation) {
+      setNativeInputValue(locationInput, primaryLocation);
       applied.push("location");
     }
 
-    if (filters.remoteOnly) {
+    if (filters.remote) {
       const remoteCheckbox = document.querySelector<HTMLInputElement>(
         "input[type='checkbox'][name*='remote' i], input[type='checkbox'][aria-label*='remote' i]"
       );
       if (remoteCheckbox && !remoteCheckbox.checked) {
         remoteCheckbox.click();
-        applied.push("remoteOnly");
+        applied.push("remote");
       }
-    }
-
-    const salaryInput = document.querySelector<HTMLInputElement>(
-      "input[placeholder*='salary' i], input[name*='salary' i], input[aria-label*='salary' i]"
-    );
-    if (salaryInput && filters.minSalary.trim()) {
-      setNativeInputValue(salaryInput, filters.minSalary.trim());
-      applied.push("minSalary");
     }
 
     return { applied };

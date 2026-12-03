@@ -9,8 +9,8 @@ import type {
 } from "../types";
 import { detectPlatform, getPlatformLabel } from "../lib/platform";
 import {
-  getSearchFilters,
-  getUserProfile,
+  getProfile,
+  getSearchPreferences,
   upsertTrackedApplication
 } from "../lib/storage";
 
@@ -62,7 +62,7 @@ export function App() {
     try {
       setBusy(true);
       setStatus("Applying Wellfound filters...");
-      const filters = await getSearchFilters();
+      const filters = await getSearchPreferences();
       const res = await sendToActiveTab<{ applied: string[] }>({
         type: "APPLY_WELLFOUND_FILTERS",
         filters
@@ -127,7 +127,7 @@ export function App() {
     try {
       setBusy(true);
       setStatus("Autofilling application fields...");
-      const profile = await getUserProfile();
+      const profile = await getProfile();
       const res = await sendToActiveTab<AutofillResult>({
         type: "AUTOFILL_FORM",
         profile
