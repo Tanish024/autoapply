@@ -43,7 +43,7 @@ export const FIELD_MAP_RULES: FieldMappingRule[] = [
   {
     id: "fullName",
     label: "Full Name",
-    patterns: [/full[\s_-]*name/i, /^name$/i, /applicant[\s_-]*name/i, /your[\s_-]*name/i],
+    patterns: [/full[\s_-]*name/i, /\bname\b/i, /applicant[\s_-]*name/i, /your[\s_-]*name/i],
     getValue: (p) => p.fullName
   },
   {

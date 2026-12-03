@@ -1,13 +1,11 @@
 import type { ExtensionMessage, MessageResponse } from "../types";
 import { detectPlatform } from "../lib/platform";
-import { runAutofillEngine } from "./autofillEngine";
 import { getSiteAdapter } from "./adapters";
 import {
   applyWellfoundFilters,
   extractWellfoundJobs,
   renderWellfoundScores
 } from "./wellfound";
-import { extractAtsJob } from "./ats";
 
 /** Handles user-triggered messages from the ApplyPilot popup on the active tab. */
 function handleContentMessage(
@@ -46,9 +44,16 @@ function handleContentMessage(
     }
 
     if (message.type === "EXTRACT_JOBS") {
-      const jobs =
-        platform === "wellfound" ? extractWellfoundJobs() : extractAtsJob(platform);
-      sendResponse({ ok: true, data: jobs });
+      if (platform === "wellfound") {
+        const listJobs = extractWellfoundJobs();
+        if (listJobs.length > 0) {
+          sendResponse({ ok: true, data: listJobs });
+          return false;
+        }
+      }
+      const adapter = getSiteAdapter(platform, window.location.href, document);
+      const job = adapter.extractJob(document, window.location.href);
+      sendResponse({ ok: true, data: job ? [job] : [] });
       return false;
     }
 
@@ -61,8 +66,8 @@ function handleContentMessage(
 
     if (message.type === "AUTOFILL_FORM") {
       // Strictly fills fields only — never submits or clicks Apply.
-      const adapter = getSiteAdapter(platform);
-      const result = runAutofillEngine(document, message.profile, message.resume ?? null, adapter);
+      const adapter = getSiteAdapter(platform, window.location.href, document);
+      const result = adapter.fill(document, message.profile, message.resume ?? null);
       sendResponse({ ok: true, data: result });
       return false;
     }

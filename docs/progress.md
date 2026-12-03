@@ -6,19 +6,15 @@
   - Defined `Profile` and `SearchPreferences` in `/src/types/index.ts`.
   - Implemented `chrome.storage.local` helpers, multi-resume PDF base64 vault, and JSON import/export in `/src/lib/storage.ts`.
   - Built `/src/lib/resumeParser.ts` (`pdfjs-dist` + rule-based extractor) and updated `/src/options/App.tsx`.
-- **Autofill Engine**:
-  - Created `/src/lib/fieldMap.ts` mapping keyword patterns (`firstName`, `lastName`, `fullName`, `email`, `phone`, `location`, `github`, `linkedin`, `portfolio`, `workAuthorization`, `sponsorship`, `noticePeriod`, `expectedSalary`, `yearsOfExperience`, `howDidYouHear`, `eeo*`) to `Profile` fields.
-  - Built site-agnostic `/src/content/autofillEngine.ts` detecting `inputs`, `textareas`, `selects`, `radios`, `checkboxes`, and `file` inputs by label, `aria-label`, `placeholder`, `name`, `id`, and nearby text.
-  - Implemented React/Vue-safe native value setters with `input`, `change`, and `blur` events, fuzzy option matching for selects/radios, `DataTransfer` PDF resume file assignment, light-green/yellow field highlighting, and strict no-overwrite protection.
-  - Added per-site adapters in `/src/content/adapters/` (`wellfound.ts`, `greenhouse.ts`, `lever.ts`, `ashby.ts`, `index.ts`).
-  - Updated `/src/popup/App.tsx` to pass the default resume and display `"X filled, Y skipped"`.
-  - Added `jsdom` unit tests in `/tests/fieldMap.test.ts` and `/tests/autofillEngine.test.ts`.
+- **Autofill Engine & Site Adapters**:
+  - Created `/src/lib/fieldMap.ts` and site-agnostic `/src/content/autofillEngine.ts`.
+  - Implemented `detect()`, `fill()`, and `extractJob()` on all four adapters in `/src/content/adapters/` (`greenhouse.ts`, `lever.ts`, `ashby.ts`, `wellfound.ts`, `base.ts`, `index.ts`) using resilient semantic selectors (`label`, `aria-label`, `role`, `fieldset`, `main`, `h1`/`h2`, `[role="dialog"]`).
+  - Added automatic fallback to the generic autofill engine (`fillWithFallback`) if any adapter step fails.
+  - Added HTML fixtures in `/tests/fixtures/` (`greenhouse.html`, `lever.html`, `ashby.html`, `wellfound.html`) and Vitest tests in `/tests/adapters.test.ts`.
 
 ## Assumptions
-- `howDidYouHear` defaults to `"Job Board"` when not explicitly configured in `Profile`.
-- `sponsorship` defaults to `"No"` unless `workAuthorization` mentions sponsorship.
-- Resume file inputs are matched when descriptor contains `resume`/`cv` or when there is a single file input on the form.
+- Wellfound's cover note box (`textarea`) is populated with a concise summary built from `Profile.fullName`, `Profile.yearsOfExperience`, and top `Profile.skills` if empty.
+- Greenhouse EEO selects default to `profile.eeo` (`"Decline to answer"` by default) via fuzzy matching.
 
 ## Remaining / Next
 - Load unpacked `dist/` in Chrome (`chrome://extensions`) and verify live Wellfound, Greenhouse, Lever, and Ashby forms.
-- Implement job scoring UI enhancements on Wellfound / ATS pages if needed.
