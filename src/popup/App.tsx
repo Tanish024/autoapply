@@ -57,6 +57,7 @@ export function App() {
   const [dailyCap, setDailyCap] = useState<number>(DEFAULT_DAILY_CAP);
   const [matches, setMatches] = useState<DisplayedMatch[]>([]);
   const [jobs, setJobs] = useState<JobPosting[]>([]);
+  const [coverNote, setCoverNote] = useState<string>("");
 
   useEffect(() => {
     /** Inspects the currently open tab and loads stored resumes & daily cap on popup open. */
@@ -240,6 +241,41 @@ export function App() {
     }
   }
 
+  /** Generates a concise cover note via the background service worker (cached per job URL). */
+  async function handleGenerateCoverNote(): Promise<void> {
+    try {
+      setBusy(true);
+      setStatus("Generating cover note with Claude...");
+      const extractRes = await sendToActiveTab<JobPosting[]>({ type: "EXTRACT_JOBS" });
+      const job = extractRes.data?.[0];
+
+      const aiRes = (await chrome.runtime.sendMessage({
+        type: "GENERATE_COVER_LETTER",
+        jobUrl: job?.url || pageUrl,
+        jobTitle: job?.title || pageTitle || "Open Role",
+        company: job?.company || getPlatformLabel(platform),
+        jobDescription: job?.description || pageTitle,
+        resumeId: selectedResumeId || undefined
+      } satisfies ExtensionMessage)) as MessageResponse<{ text: string; cached: boolean }>;
+
+      if (!aiRes.ok || !aiRes.data?.text) {
+        setStatus(aiRes.error ?? "Failed to generate cover note.");
+        return;
+      }
+      setCoverNote(aiRes.data.text);
+      setStatus(
+        aiRes.data.cached
+          ? "Loaded cached cover note for this job."
+          : "Generated cover note (<=250 words). Edit or copy below."
+      );
+    } catch (error) {
+      console.error("Cover note generation error:", error);
+      setStatus("Error generating cover note.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /** Saves the current job page to the local application tracker. */
   async function handleSaveToTracker(): Promise<void> {
     try {
@@ -359,12 +395,41 @@ export function App() {
       <button
         className="btn"
         disabled={busy || !isSupported}
+        onClick={() => void handleGenerateCoverNote()}
+      >
+        Generate Cover Note (AI)
+      </button>
+
+      <button
+        className="btn"
+        disabled={busy || !isSupported}
         onClick={() => void handleSaveToTracker()}
       >
         Save to Tracker
       </button>
 
       <div className="status-box">{status}</div>
+
+      {coverNote && (
+        <div className="picker-row">
+          Cover Note Preview (Editable)
+          <textarea
+            className="picker-select"
+            rows={5}
+            value={coverNote}
+            onChange={(e) => setCoverNote(e.target.value)}
+          />
+          <button
+            className="btn secondary"
+            onClick={() => {
+              void navigator.clipboard?.writeText(coverNote);
+              setStatus("Copied cover note to clipboard.");
+            }}
+          >
+            Copy Cover Note
+          </button>
+        </div>
+      )}
 
       {matches.length > 0 && (
         <div className="scores-list">

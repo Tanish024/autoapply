@@ -1,4 +1,5 @@
 import type {
+  JobAiCacheEntry,
   Profile,
   ProfileExportBundle,
   SearchPreferences,
@@ -8,6 +9,8 @@ import type {
 
 export const STORAGE_KEYS = {
   API_KEY: "applypilot_claude_api_key",
+  CLAUDE_MODEL: "applypilot_claude_model",
+  AI_CACHE: "applypilot_ai_cache",
   PROFILE: "applypilot_user_profile",
   SEARCH_PREFS: "applypilot_search_preferences",
   RESUMES: "applypilot_resumes",
@@ -15,6 +18,7 @@ export const STORAGE_KEYS = {
   DAILY_CAP: "applypilot_daily_application_cap"
 } as const;
 
+export const DEFAULT_CLAUDE_MODEL = "claude-3-5-sonnet-latest";
 export const DEFAULT_DAILY_CAP = 20;
 
 export const DEFAULT_PROFILE: Profile = {
@@ -333,5 +337,79 @@ export async function getTodayLoggedCount(): Promise<number> {
   } catch (error) {
     console.error("Failed to count today's logged applications:", error);
     return 0;
+  }
+}
+
+/** Reads the configured Claude model name (with sensible default). */
+export async function getClaudeModel(): Promise<string> {
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.CLAUDE_MODEL);
+    const val = result[STORAGE_KEYS.CLAUDE_MODEL];
+    return typeof val === "string" && val.trim() ? val.trim() : DEFAULT_CLAUDE_MODEL;
+  } catch (error) {
+    console.error("Failed to read Claude model:", error);
+    return DEFAULT_CLAUDE_MODEL;
+  }
+}
+
+/** Saves the configured Claude model name to chrome.storage.local. */
+export async function saveClaudeModel(model: string): Promise<void> {
+  try {
+    const clean = model.trim() || DEFAULT_CLAUDE_MODEL;
+    await chrome.storage.local.set({ [STORAGE_KEYS.CLAUDE_MODEL]: clean });
+  } catch (error) {
+    console.error("Failed to save Claude model:", error);
+    throw error;
+  }
+}
+
+/** Normalizes a job URL for consistent per-job AI caching. */
+function normalizeJobCacheKey(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname}`.toLowerCase();
+  } catch {
+    return url.trim().toLowerCase();
+  }
+}
+
+/** Reads cached AI results for a specific job URL from chrome.storage.local. */
+export async function getJobAiCache(jobUrl: string): Promise<JobAiCacheEntry | null> {
+  try {
+    const key = normalizeJobCacheKey(jobUrl);
+    const result = await chrome.storage.local.get(STORAGE_KEYS.AI_CACHE);
+    const map = (result[STORAGE_KEYS.AI_CACHE] as Record<string, JobAiCacheEntry> | undefined) ?? {};
+    return map[key] ?? null;
+  } catch (error) {
+    console.error("Failed to read job AI cache:", error);
+    return null;
+  }
+}
+
+/** Saves or merges AI results for a specific job URL into chrome.storage.local. */
+export async function saveJobAiCache(
+  jobUrl: string,
+  patch: Partial<JobAiCacheEntry>
+): Promise<JobAiCacheEntry> {
+  try {
+    const key = normalizeJobCacheKey(jobUrl);
+    const result = await chrome.storage.local.get(STORAGE_KEYS.AI_CACHE);
+    const map = (result[STORAGE_KEYS.AI_CACHE] as Record<string, JobAiCacheEntry> | undefined) ?? {};
+    const existing = map[key] ?? { updatedAt: new Date().toISOString() };
+    const updated: JobAiCacheEntry = {
+      ...existing,
+      ...patch,
+      questionAnswers: {
+        ...(existing.questionAnswers ?? {}),
+        ...(patch.questionAnswers ?? {})
+      },
+      updatedAt: new Date().toISOString()
+    };
+    map[key] = updated;
+    await chrome.storage.local.set({ [STORAGE_KEYS.AI_CACHE]: map });
+    return updated;
+  } catch (error) {
+    console.error("Failed to save job AI cache:", error);
+    throw error;
   }
 }

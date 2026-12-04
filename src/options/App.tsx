@@ -8,18 +8,21 @@ import type {
   StoredResume
 } from "../types";
 import {
+  DEFAULT_CLAUDE_MODEL,
   DEFAULT_DAILY_CAP,
   DEFAULT_PROFILE,
   DEFAULT_SEARCH_PREFERENCES,
   deleteResume,
   exportProfileBundle,
   getApiKey,
+  getClaudeModel,
   getDailyApplicationCap,
   getProfile,
   getResumes,
   getSearchPreferences,
   importProfileBundle,
   saveApiKey,
+  saveClaudeModel,
   saveDailyApplicationCap,
   saveProfile,
   saveResume,
@@ -49,6 +52,7 @@ function splitCommaList(value: string): string[] {
 /** ApplyPilot Options page for Profile Vault, Resumes, SearchPreferences, and API Key. */
 export function App() {
   const [apiKey, setApiKey] = useState<string>("");
+  const [claudeModel, setClaudeModel] = useState<string>(DEFAULT_CLAUDE_MODEL);
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [searchPrefs, setSearchPrefs] = useState<SearchPreferences>(DEFAULT_SEARCH_PREFERENCES);
   const [resumes, setResumes] = useState<StoredResume[]>([]);
@@ -62,14 +66,16 @@ export function App() {
     /** Loads API key, Profile, SearchPreferences, and Resumes from chrome.storage.local. */
     async function loadAll(): Promise<void> {
       try {
-        const [key, prof, prefs, storedResumes, cap] = await Promise.all([
+        const [key, model, prof, prefs, storedResumes, cap] = await Promise.all([
           getApiKey(),
+          getClaudeModel(),
           getProfile(),
           getSearchPreferences(),
           getResumes(),
           getDailyApplicationCap()
         ]);
         setApiKey(key);
+        setClaudeModel(model);
         setProfile(prof);
         setSearchPrefs(prefs);
         setResumes(storedResumes);
@@ -89,6 +95,7 @@ export function App() {
       setErrorMsg("");
       await Promise.all([
         saveApiKey(apiKey),
+        saveClaudeModel(claudeModel),
         saveProfile(profile),
         saveSearchPreferences(searchPrefs),
         saveDailyApplicationCap(dailyCap)
@@ -369,16 +376,27 @@ export function App() {
 
       <form onSubmit={(e) => void handleSaveAll(e)}>
         <div className="section">
-          <h2>Claude API Key (Stored Locally Only)</h2>
-          <div className="field">
-            <label htmlFor="apiKey">Anthropic Claude API Key</label>
-            <input
-              id="apiKey"
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder="sk-ant-..."
-            />
+          <h2>Claude AI Settings (Stored Locally Only)</h2>
+          <div className="grid-2">
+            <div className="field">
+              <label htmlFor="apiKey">Anthropic Claude API Key</label>
+              <input
+                id="apiKey"
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder="sk-ant-..."
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="claudeModel">Claude Model Name</label>
+              <input
+                id="claudeModel"
+                value={claudeModel}
+                onChange={(e) => setClaudeModel(e.target.value)}
+                placeholder={DEFAULT_CLAUDE_MODEL}
+              />
+            </div>
           </div>
         </div>
 

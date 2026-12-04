@@ -137,6 +137,13 @@ export interface AutofillResult {
   platform: SupportedPlatform;
 }
 
+/** Cached AI generations for a specific job URL. */
+export interface JobAiCacheEntry {
+  coverLetter?: string;
+  questionAnswers?: Record<string, string>;
+  updatedAt: string;
+}
+
 /** Messages exchanged between popup, background service worker, and content scripts. */
 export type ExtensionMessage =
   | { type: "GET_PAGE_INFO" }
@@ -146,7 +153,23 @@ export type ExtensionMessage =
   | { type: "EXTRACT_JOBS" }
   | { type: "RENDER_JOB_SCORES"; scores: JobScore[] }
   | { type: "AUTOFILL_FORM"; profile: Profile; resume?: StoredResume | null }
-  | { type: "SCORE_JOBS"; jobs: JobPosting[] };
+  | { type: "SCORE_JOBS"; jobs: JobPosting[] }
+  | {
+      type: "GENERATE_COVER_LETTER";
+      jobUrl: string;
+      jobTitle: string;
+      company: string;
+      jobDescription: string;
+      resumeId?: string;
+    }
+  | {
+      type: "ANSWER_CUSTOM_QUESTION";
+      jobUrl: string;
+      jobTitle: string;
+      company: string;
+      jobDescription: string;
+      question: string;
+    };
 
 /** Standard response envelope for extension messages. */
 export interface MessageResponse<T = unknown> {

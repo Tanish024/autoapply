@@ -2,6 +2,7 @@ import type { ExtensionMessage, MessageResponse } from "../types";
 import { detectPlatform } from "../lib/platform";
 import { detectSafetyBlocker } from "../lib/pacing";
 import { getSiteAdapter } from "./adapters";
+import { attachCustomQuestionAssistants } from "./customQuestions";
 import {
   driveWellfoundFilters,
   extractWellfoundJobs,
@@ -116,6 +117,13 @@ function handleContentMessage(
       // Strictly fills fields only — never submits or clicks Apply.
       const adapter = getSiteAdapter(platform, window.location.href, document);
       const result = adapter.fill(document, message.profile, message.resume ?? null);
+      const job = adapter.extractJob(document, window.location.href);
+      attachCustomQuestionAssistants(document, {
+        url: window.location.href,
+        title: job?.title || document.title,
+        company: job?.company || platform,
+        description: job?.description || ""
+      });
       sendResponse({ ok: true, data: result });
       return false;
     }
