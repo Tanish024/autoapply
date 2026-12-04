@@ -83,4 +83,20 @@ describe("rule-based matcher and resume picker", () => {
     );
     expect(evaluation.bestResult.missing).toContain("Kubernetes");
   });
+
+  it("scores non-matching role titles below 40% even without tech keywords in snippet", () => {
+    const prefs: SearchPreferences = {
+      ...DEFAULT_SEARCH_PREFERENCES,
+      roles: ["Full Stack Engineer", "Frontend Engineer"]
+    };
+    const salesCard = "Checkr — Public Sector Account Executive — Sales";
+    const salesEval = evaluateJobMatch(salesCard, BASE_PROFILE, prefs, RESUMES);
+    expect(salesEval.bestResult.score).toBeLessThan(40);
+    expect(salesEval.bestResult.color).toBe("red");
+
+    const engCard = "Acme — Senior Full Stack Engineer";
+    const engEval = evaluateJobMatch(engCard, BASE_PROFILE, prefs, RESUMES);
+    expect(engEval.bestResult.score).toBeGreaterThanOrEqual(70);
+    expect(engEval.bestResult.color).toBe("green");
+  });
 });

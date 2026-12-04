@@ -101,7 +101,7 @@ export async function driveWellfoundFilters(
     }
 
     // 1. Open filter panel if a Filters button exists
-    const openFilterBtn = findButtonByText(doc, /^filters?$|open filters|all filters/i);
+    const openFilterBtn = findButtonByText(doc, /\bfilters?\b|open filters|all filters/i);
     if (openFilterBtn) {
       await pacer.waitBeforeAction();
       openFilterBtn.click();
@@ -113,6 +113,8 @@ export async function driveWellfoundFilters(
       if (roleCtrl instanceof HTMLInputElement) {
         await pacer.waitBeforeAction();
         setNativeValue(roleCtrl, prefs.roles[0].trim());
+        roleCtrl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        roleCtrl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
         applied.push("Role");
       } else {
         warnings.push("Couldn't set filter Role, please set it manually");
@@ -320,17 +322,20 @@ export function scoreWellfoundCardsOnPage(
       if (card.getAttribute("data-applypilot-scored") === "true") {
         return;
       }
-      const titleEl = card.querySelector<HTMLElement>(
-        "a[href*='/jobs/'], h2, h3, [data-test='JobTitle']"
-      );
+      // Query job link/title in priority order (avoid matching company <h2> before job <a>).
+      const titleEl =
+        card.querySelector<HTMLElement>("a[href*='/jobs/']") ??
+        card.querySelector<HTMLElement>("[data-test='JobTitle']") ??
+        card.querySelector<HTMLElement>("h2, h3");
       const title = titleEl?.textContent?.trim() ?? "";
       if (!title) {
         return;
       }
 
-      const companyEl = card.querySelector<HTMLElement>(
-        "a[href*='/company/'], h4, [data-test='StartupName']"
-      );
+      const companyEl =
+        card.querySelector<HTMLElement>("a[href*='/company/']") ??
+        card.querySelector<HTMLElement>("[data-test='StartupName']") ??
+        card.querySelector<HTMLElement>("h2, h4");
       const company = companyEl?.textContent?.trim() || "Unknown Company";
       const snippet = (card.textContent ?? "").replace(/\s+/g, " ").trim();
       const jobId = card.getAttribute("data-applypilot-id") || `wf-card-${index}`;
@@ -439,8 +444,14 @@ export function extractWellfoundJobs(): JobPosting[] {
     );
 
     cards.forEach((card, index) => {
-      const titleEl = card.querySelector<HTMLElement>("a[href*='/jobs/'], h2, h3, [data-test='JobTitle']");
-      const companyEl = card.querySelector<HTMLElement>("a[href*='/company/'], h4, [data-test='StartupName']");
+      const titleEl =
+        card.querySelector<HTMLElement>("a[href*='/jobs/']") ??
+        card.querySelector<HTMLElement>("[data-test='JobTitle']") ??
+        card.querySelector<HTMLElement>("h2, h3");
+      const companyEl =
+        card.querySelector<HTMLElement>("a[href*='/company/']") ??
+        card.querySelector<HTMLElement>("[data-test='StartupName']") ??
+        card.querySelector<HTMLElement>("h2, h4");
       const locationEl = card.querySelector<HTMLElement>("[data-test='Location'], span[class*='location']");
       const salaryEl = card.querySelector<HTMLElement>("[data-test='Salary'], span[class*='compensation']");
       const linkEl = card.querySelector<HTMLAnchorElement>("a[href*='/jobs/']");

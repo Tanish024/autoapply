@@ -224,6 +224,32 @@ export function scoreCandidateAgainstJob(
     let rawScore = 50;
     if (extracted.skills.length > 0) {
       rawScore = Math.round((matched.length / extracted.skills.length) * 100);
+    } else {
+      // No known tech skills in snippet (e.g. search-card view): compare against target roles.
+      const targetRoles =
+        prefs.roles.length > 0
+          ? prefs.roles
+          : profile.experience.map((e) => e.title).filter(Boolean);
+      const roleTokens = Array.from(
+        new Set(
+          targetRoles
+            .flatMap((r) => r.toLowerCase().split(/[\s,/()-]+/))
+            .filter((t) => t.length >= 2)
+        )
+      );
+      if (roleTokens.length > 0) {
+        const matchedRoleTokens = roleTokens.filter((tok) => containsKeyword(description, tok));
+        if (matchedRoleTokens.length === 0) {
+          rawScore = 15;
+          missing.push(...targetRoles.slice(0, 3));
+        } else {
+          rawScore = Math.min(
+            85,
+            Math.round(50 + (matchedRoleTokens.length / roleTokens.length) * 40)
+          );
+          matched.push(...matchedRoleTokens);
+        }
+      }
     }
     if (includeBoostMatched.length > 0) {
       rawScore = Math.min(100, rawScore + includeBoostMatched.length * 5);

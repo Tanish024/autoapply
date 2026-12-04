@@ -385,6 +385,11 @@ export function App() {
                 <div>
                   <strong>{res.label}</strong> ({res.fileName}){" "}
                   {res.isDefault && <span className="badge-default">Default</span>}
+                  <div style={{ fontSize: "12px", color: "var(--text-muted)", marginTop: "2px" }}>
+                    {res.extractedText.trim().length > 0
+                      ? `${res.extractedText.trim().length} characters extracted`
+                      : "0 characters extracted — click Parse resume or paste Resume Text below"}
+                  </div>
                 </div>
                 <div className="actions-row" style={{ marginTop: 0 }}>
                   <button
