@@ -417,9 +417,14 @@ export function App() {
         )}
       </div>
 
-      <form onSubmit={(e) => void handleSaveAll(e)}>
+      <form noValidate onSubmit={(e) => void handleSaveAll(e)}>
         <div className="section">
-          <h2>Claude AI Settings (Stored Locally Only)</h2>
+          <div className="row-between">
+            <h2>Claude AI Settings (Stored Locally Only)</h2>
+            <button className="btn" type="submit">
+              Save Settings
+            </button>
+          </div>
           <div className="grid-2">
             <div className="field">
               <label htmlFor="apiKey">Anthropic Claude API Key</label>
@@ -1020,6 +1025,8 @@ export function App() {
           <button className="btn" type="submit">
             Save All Settings
           </button>
+          {statusMsg && <span className="toast success" style={{ marginBottom: 0 }}>{statusMsg}</span>}
+          {errorMsg && <span className="toast error" style={{ marginBottom: 0 }}>{errorMsg}</span>}
         </div>
       </form>
     </div>
