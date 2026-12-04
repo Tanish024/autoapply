@@ -70,6 +70,9 @@ export const DEFAULT_SEARCH_PREFERENCES: SearchPreferences = {
   locations: [],
   remote: false,
   experienceLevel: "",
+  maxYearsExperience: undefined,
+  minMonthlySalaryUsd: undefined,
+  minHourlyUsd: undefined,
   companySize: "",
   keywordsInclude: [],
   keywordsExclude: []

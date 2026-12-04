@@ -68,6 +68,9 @@ export interface SearchPreferences {
   locations: string[];
   remote: boolean;
   experienceLevel: string;
+  maxYearsExperience?: number;
+  minMonthlySalaryUsd?: number;
+  minHourlyUsd?: number;
   companySize: string;
   keywordsInclude: string[];
   keywordsExclude: string[];

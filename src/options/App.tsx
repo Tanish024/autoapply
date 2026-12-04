@@ -278,6 +278,59 @@ export function App() {
     }
   }
 
+  /** Loads Remote-India Intern/Junior (<=1yr, $1000/mo or $50/hr) preferences into the form. */
+  function handleApplyJuniorIndiaPreset(): void {
+    try {
+      setErrorMsg("");
+      setSearchPrefs({
+        roles: [
+          "Full Stack Developer",
+          "MERN Stack Developer",
+          "Frontend Developer",
+          "Backend Developer",
+          "Software Engineer Intern"
+        ],
+        locations: ["India", "Remote"],
+        remote: true,
+        experienceLevel: "Internship, Entry Level, Junior",
+        maxYearsExperience: 1,
+        minMonthlySalaryUsd: 1000,
+        minHourlyUsd: 50,
+        companySize: "",
+        keywordsInclude: [
+          "TypeScript",
+          "JavaScript",
+          "React",
+          "Node.js",
+          "Express",
+          "MongoDB",
+          "Java",
+          "Python",
+          "Docker",
+          "REST"
+        ],
+        keywordsExclude: [
+          "Senior",
+          "Staff",
+          "Principal",
+          "Lead",
+          "US Only",
+          "On-site only"
+        ]
+      });
+      setProfile((prev) => ({
+        ...prev,
+        yearsOfExperience: prev.yearsOfExperience || "1"
+      }));
+      setStatusMsg(
+        "Loaded Remote-India Intern/Junior preset ($1000/mo or $50/hr, max 1 yr). Click Save All Settings to apply."
+      );
+    } catch (error) {
+      console.error("Failed to apply preset:", error);
+      setErrorMsg("Failed to load preset.");
+    }
+  }
+
   /** Adds a blank education entry to the profile form. */
   function addEducation(): void {
     try {
@@ -820,7 +873,16 @@ export function App() {
         </div>
 
         <div className="section">
-          <h2>Search Preferences</h2>
+          <div className="row-between">
+            <h2>Search Preferences</h2>
+            <button
+              type="button"
+              className="btn secondary"
+              onClick={handleApplyJuniorIndiaPreset}
+            >
+              Load Remote India · Intern/Junior Preset
+            </button>
+          </div>
           <div className="grid-2">
             <div className="field">
               <label htmlFor="prefRoles">Roles (comma-separated)</label>
@@ -852,7 +914,59 @@ export function App() {
                 onChange={(e) =>
                   setSearchPrefs({ ...searchPrefs, experienceLevel: e.target.value })
                 }
-                placeholder="Mid-Level, Senior"
+                placeholder="Internship, Entry Level, Junior"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="maxYearsExp">Max Years of Experience</label>
+              <input
+                id="maxYearsExp"
+                type="number"
+                min={0}
+                max={30}
+                value={searchPrefs.maxYearsExperience ?? ""}
+                onChange={(e) =>
+                  setSearchPrefs({
+                    ...searchPrefs,
+                    maxYearsExperience:
+                      e.target.value === "" ? undefined : Math.max(0, Number(e.target.value))
+                  })
+                }
+                placeholder="e.g. 1"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="minMonthlyUsd">Min Monthly Salary (USD)</label>
+              <input
+                id="minMonthlyUsd"
+                type="number"
+                min={0}
+                value={searchPrefs.minMonthlySalaryUsd ?? ""}
+                onChange={(e) =>
+                  setSearchPrefs({
+                    ...searchPrefs,
+                    minMonthlySalaryUsd:
+                      e.target.value === "" ? undefined : Math.max(0, Number(e.target.value))
+                  })
+                }
+                placeholder="e.g. 1000"
+              />
+            </div>
+            <div className="field">
+              <label htmlFor="minHourlyUsd">Min Hourly Rate (USD)</label>
+              <input
+                id="minHourlyUsd"
+                type="number"
+                min={0}
+                value={searchPrefs.minHourlyUsd ?? ""}
+                onChange={(e) =>
+                  setSearchPrefs({
+                    ...searchPrefs,
+                    minHourlyUsd:
+                      e.target.value === "" ? undefined : Math.max(0, Number(e.target.value))
+                  })
+                }
+                placeholder="e.g. 50"
               />
             </div>
             <div className="field">

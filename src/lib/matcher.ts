@@ -28,11 +28,14 @@ const TECH_KEYWORDS = [
   "TypeScript",
   "JavaScript",
   "React",
+  "React.js",
   "Next.js",
   "Vue",
   "Angular",
   "Node.js",
   "Express",
+  "Express.js",
+  "MERN",
   "NestJS",
   "Python",
   "Django",
@@ -44,6 +47,7 @@ const TECH_KEYWORDS = [
   "Spring",
   "C++",
   "C#",
+  "Shell Scripting",
   "SQL",
   "PostgreSQL",
   "MySQL",
@@ -51,6 +55,7 @@ const TECH_KEYWORDS = [
   "Redis",
   "GraphQL",
   "REST",
+  "REST APIs",
   "gRPC",
   "Docker",
   "Kubernetes",
@@ -61,15 +66,23 @@ const TECH_KEYWORDS = [
   "CI/CD",
   "GitHub Actions",
   "Git",
+  "GitHub",
   "Linux",
+  "Postman",
+  "Vercel",
   "Tailwind CSS",
   "HTML",
+  "HTML5",
   "CSS",
+  "CSS3",
+  "OpenCV",
+  "MediaPipe",
   "Playwright",
   "Vitest",
   "Jest",
   "PyTorch",
   "TensorFlow",
+  "TensorFlow.js",
   "Kafka",
   "RabbitMQ"
 ];
@@ -151,6 +164,121 @@ export function extractJobKeywords(
   }
 }
 
+/** Parses USD hourly, monthly, or annual salary numbers from a job posting snippet. */
+export function extractJobSalaryUsd(
+  text: string
+): { unit: "hourly" | "monthly"; maxAmount: number } | null {
+  try {
+    const hourlyMatch = text.match(
+      /\$\s*(\d+(?:\.\d+)?)\s*(?:[-–]\s*\$?\s*(\d+(?:\.\d+)?))?\s*(?:\/|\s*per\s*)(?:hr|hour)\b/i
+    );
+    if (hourlyMatch) {
+      const low = Number(hourlyMatch[1]);
+      const high = hourlyMatch[2] ? Number(hourlyMatch[2]) : low;
+      return { unit: "hourly", maxAmount: Math.max(low, high) };
+    }
+
+    const monthlyMatch = text.match(
+      /\$\s*([\d,]+)\s*(?:[-–]\s*\$?\s*([\d,]+))?\s*(?:\/|\s*per\s*)(?:mo|month)\b/i
+    );
+    if (monthlyMatch) {
+      const low = Number(monthlyMatch[1].replace(/,/g, ""));
+      const high = monthlyMatch[2] ? Number(monthlyMatch[2].replace(/,/g, "")) : low;
+      return { unit: "monthly", maxAmount: Math.max(low, high) };
+    }
+
+    const annualKMatch = text.match(
+      /\$\s*(\d+(?:\.\d+)?)\s*k\s*(?:[-–]\s*\$?\s*(\d+(?:\.\d+)?)\s*k)?/i
+    );
+    if (annualKMatch) {
+      const low = Number(annualKMatch[1]) * 1000;
+      const high = annualKMatch[2] ? Number(annualKMatch[2]) * 1000 : low;
+      return { unit: "monthly", maxAmount: Math.round(Math.max(low, high) / 12) };
+    }
+
+    const annualMatch = text.match(
+      /\$\s*([\d,]{4,})\s*(?:[-–]\s*\$?\s*([\d,]{4,}))?\s*(?:\/|\s*per\s*)?(?:yr|year|annually)\b/i
+    );
+    if (annualMatch) {
+      const low = Number(annualMatch[1].replace(/,/g, ""));
+      const high = annualMatch[2] ? Number(annualMatch[2].replace(/,/g, "")) : low;
+      return { unit: "monthly", maxAmount: Math.round(Math.max(low, high) / 12) };
+    }
+
+    return null;
+  } catch (error) {
+    console.error("Failed to extract salary:", error);
+    return null;
+  }
+}
+
+/** Checks Remote-India, seniority/experience, and minimum salary constraints. */
+function checkPreferenceExclusion(
+  description: string,
+  prefs: SearchPreferences,
+  requiredYears: number | null
+): string | null {
+  try {
+    const wantsIndiaRemote =
+      prefs.remote && prefs.locations.some((loc) => /\bindia\b/i.test(loc));
+    if (wantsIndiaRemote) {
+      if (/\b(on-?site|in-?office)\b/i.test(description) && !/\bremote\b/i.test(description)) {
+        return "Not Remote (on-site required)";
+      }
+      if (
+        /\b(us only|united states only|u\.s\. only|must reside in the us|uk only|eu only|europe only|canada only|authorized to work in the us)\b/i.test(
+          description
+        ) &&
+        !/\b(india|worldwide|anywhere|global)\b/i.test(description)
+      ) {
+        return "Location restricted outside India";
+      }
+    }
+
+    const wantsJuniorOrIntern =
+      /\b(intern|internship|entry|junior)\b/i.test(prefs.experienceLevel) &&
+      !/\bsenior\b/i.test(prefs.experienceLevel);
+    if (
+      wantsJuniorOrIntern &&
+      /\b(senior|sr\.?|staff|principal|lead|manager|director|vp|architect)\b/i.test(description) &&
+      !/\b(intern|internship|entry[- ]level|junior)\b/i.test(description)
+    ) {
+      return "Senior/Lead role (looking for Intern/Entry/Junior)";
+    }
+
+    if (
+      prefs.maxYearsExperience !== undefined &&
+      requiredYears !== null &&
+      requiredYears > prefs.maxYearsExperience
+    ) {
+      return `Requires ${requiredYears}+ yrs (max ${prefs.maxYearsExperience} yr)`;
+    }
+
+    const salary = extractJobSalaryUsd(description);
+    if (salary) {
+      if (
+        salary.unit === "hourly" &&
+        prefs.minHourlyUsd !== undefined &&
+        salary.maxAmount < prefs.minHourlyUsd
+      ) {
+        return `Below min rate ($${salary.maxAmount}/hr < $${prefs.minHourlyUsd}/hr)`;
+      }
+      if (
+        salary.unit === "monthly" &&
+        prefs.minMonthlySalaryUsd !== undefined &&
+        salary.maxAmount < prefs.minMonthlySalaryUsd
+      ) {
+        return `Below min salary ($${salary.maxAmount}/mo < $${prefs.minMonthlySalaryUsd}/mo)`;
+      }
+    }
+
+    return null;
+  } catch (error) {
+    console.error("Failed preference exclusion check:", error);
+    return null;
+  }
+}
+
 /** Scores a single candidate text + Profile skills against a job description and SearchPreferences. */
 export function scoreCandidateAgainstJob(
   description: string,
@@ -179,6 +307,22 @@ export function scoreCandidateAgainstJob(
 
     // 2. Extract job keywords & years of experience
     const extracted = extractJobKeywords(description, prefs.keywordsInclude);
+
+    // 3. Check Remote-India, Junior/Intern max years, and min salary constraints
+    const exclusion = checkPreferenceExclusion(description, prefs, extracted.requiredYears);
+    if (exclusion) {
+      return {
+        resumeId,
+        resumeLabel,
+        score: 0,
+        color: "red",
+        matched: [],
+        missing: [],
+        requiredYears: extracted.requiredYears,
+        excludedReason: exclusion
+      };
+    }
+
     const candidateCorpus = [
       profile.skills.join(", "),
       resumeText,

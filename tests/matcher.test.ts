@@ -99,4 +99,46 @@ describe("rule-based matcher and resume picker", () => {
     expect(engEval.bestResult.score).toBeGreaterThanOrEqual(70);
     expect(engEval.bestResult.color).toBe("green");
   });
+
+  it("enforces Remote-India, Intern/Junior (<=1 yr), and $1000/mo or $50/hr min salary", () => {
+    const strictPrefs: SearchPreferences = {
+      ...DEFAULT_SEARCH_PREFERENCES,
+      roles: ["Full Stack Developer", "Software Engineer Intern"],
+      locations: ["India", "Remote"],
+      remote: true,
+      experienceLevel: "Internship, Entry Level, Junior",
+      maxYearsExperience: 1,
+      minMonthlySalaryUsd: 1000,
+      minHourlyUsd: 50
+    };
+
+    const seniorJd = "Senior Full Stack Developer — Remote India — TypeScript, React, $2000/mo";
+    expect(evaluateJobMatch(seniorJd, BASE_PROFILE, strictPrefs, RESUMES).bestResult.score).toBe(0);
+
+    const tooManyYearsJd =
+      "Junior Full Stack Developer — Remote India — 3+ years of experience with React, TypeScript";
+    expect(
+      evaluateJobMatch(tooManyYearsJd, BASE_PROFILE, strictPrefs, RESUMES).bestResult.score
+    ).toBe(0);
+
+    const usOnlyJd = "Junior Full Stack Developer — US Only — React, TypeScript, $1500/mo";
+    expect(evaluateJobMatch(usOnlyJd, BASE_PROFILE, strictPrefs, RESUMES).bestResult.score).toBe(0);
+
+    const lowMonthlyJd =
+      "Software Engineer Intern — Remote India — React, TypeScript, $700/month";
+    expect(
+      evaluateJobMatch(lowMonthlyJd, BASE_PROFILE, strictPrefs, RESUMES).bestResult.score
+    ).toBe(0);
+
+    const lowHourlyJd = "Junior Full Stack Developer — Remote India — React, TypeScript, $35/hr";
+    expect(evaluateJobMatch(lowHourlyJd, BASE_PROFILE, strictPrefs, RESUMES).bestResult.score).toBe(
+      0
+    );
+
+    const goodMatchJd =
+      "Full Stack Developer Intern (1 year experience) — Remote (India) — React, TypeScript, Node.js, $1,500/mo";
+    const goodEval = evaluateJobMatch(goodMatchJd, BASE_PROFILE, strictPrefs, RESUMES);
+    expect(goodEval.bestResult.score).toBeGreaterThanOrEqual(70);
+    expect(goodEval.bestResult.color).toBe("green");
+  });
 });

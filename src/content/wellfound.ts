@@ -127,6 +127,8 @@ export async function driveWellfoundFilters(
       if (locCtrl instanceof HTMLInputElement) {
         await pacer.waitBeforeAction();
         setNativeValue(locCtrl, prefs.locations[0].trim());
+        locCtrl.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        locCtrl.dispatchEvent(new KeyboardEvent("keyup", { key: "Enter", bubbles: true }));
         applied.push("Location");
       } else {
         warnings.push("Couldn't set filter Location, please set it manually");
@@ -198,7 +200,17 @@ export async function driveWellfoundFilters(
       }
     }
 
-    // 7. Confirm / apply filters (never clicks job Apply/Submit!)
+    // 7. Minimum salary filter (annualized USD if Wellfound salary input exists)
+    if (prefs.minMonthlySalaryUsd !== undefined && prefs.minMonthlySalaryUsd > 0) {
+      const salaryCtrl = findControlByLabel(doc, /salary|compensation|pay/i);
+      if (salaryCtrl instanceof HTMLInputElement) {
+        await pacer.waitBeforeAction();
+        setNativeValue(salaryCtrl, String(prefs.minMonthlySalaryUsd * 12));
+        applied.push("Min Salary");
+      }
+    }
+
+    // 8. Confirm / apply filters (never clicks job Apply/Submit!)
     const confirmBtn = findButtonByText(doc, /^(apply filters|show results|done|save filters)$/i);
     if (confirmBtn) {
       await pacer.waitBeforeAction();

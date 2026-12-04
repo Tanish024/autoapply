@@ -13,6 +13,9 @@
   - Fixed `dist/content.js` Vite bundling to output a self-contained IIFE (`vite.content.config.ts` + `src/lib/base64.ts`) with zero ES `import` statements.
   - Fixed `detectFieldDescriptor` wrapper leak on flat forms, added safe `findLabelForElement` (`CSS.escape`) across adapters/Wellfound, expanded `previewAutofillFields` to cover selects/radios/checkboxes, fixed popup stale state & error toast flags, added Wellfound side-panel close button & scored-card skip flag, removed dead `src/content/ats.ts`, and added UI mount smoke tests (`tests/uiPages.test.tsx`).
   - Verified `npm run typecheck`, `npm run lint`, `npm run build`, and `npm test` (14 files, 37 tests) all pass.
+- **Remote-India Intern/Junior & Salary Constraints**:
+  - Extended `SearchPreferences` (`maxYearsExperience`, `minMonthlySalaryUsd`, `minHourlyUsd`) in `/src/types/index.ts`, `/src/lib/storage.ts`, `/src/lib/matcher.ts`, `/src/content/wellfound.ts`, and `/src/options/App.tsx`.
+  - Enforced Remote-India, Intern/Entry/Junior (`<= 1 yr`), and min salary (`$1,000/mo` or `$50/hr`) in `scoreCandidateAgainstJob`, expanded skill keywords (`MERN`, `Express`, `React.js`, `OpenCV`, `Shell Scripting`, `Postman`, `Vercel`, `HTML5`, `CSS3`), and added a one-click preset button in Options.
 
 ## Remaining / Next
 - Follow the Manual Test Checklist in `/docs/REPORT.md` to verify unpacked loading in `chrome://extensions` and live site selectors on Wellfound and Greenhouse.
