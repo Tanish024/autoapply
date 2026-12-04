@@ -8,16 +8,19 @@ import type {
   StoredResume
 } from "../types";
 import {
+  DEFAULT_DAILY_CAP,
   DEFAULT_PROFILE,
   DEFAULT_SEARCH_PREFERENCES,
   deleteResume,
   exportProfileBundle,
   getApiKey,
+  getDailyApplicationCap,
   getProfile,
   getResumes,
   getSearchPreferences,
   importProfileBundle,
   saveApiKey,
+  saveDailyApplicationCap,
   saveProfile,
   saveResume,
   saveSearchPreferences,
@@ -49,6 +52,7 @@ export function App() {
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [searchPrefs, setSearchPrefs] = useState<SearchPreferences>(DEFAULT_SEARCH_PREFERENCES);
   const [resumes, setResumes] = useState<StoredResume[]>([]);
+  const [dailyCap, setDailyCap] = useState<number>(DEFAULT_DAILY_CAP);
   const [resumeLabel, setResumeLabel] = useState<string>("Full Stack");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>("");
@@ -58,16 +62,18 @@ export function App() {
     /** Loads API key, Profile, SearchPreferences, and Resumes from chrome.storage.local. */
     async function loadAll(): Promise<void> {
       try {
-        const [key, prof, prefs, storedResumes] = await Promise.all([
+        const [key, prof, prefs, storedResumes, cap] = await Promise.all([
           getApiKey(),
           getProfile(),
           getSearchPreferences(),
-          getResumes()
+          getResumes(),
+          getDailyApplicationCap()
         ]);
         setApiKey(key);
         setProfile(prof);
         setSearchPrefs(prefs);
         setResumes(storedResumes);
+        setDailyCap(cap);
       } catch (error) {
         console.error("Failed to load options:", error);
         setErrorMsg("Failed to load saved settings.");
@@ -84,7 +90,8 @@ export function App() {
       await Promise.all([
         saveApiKey(apiKey),
         saveProfile(profile),
-        saveSearchPreferences(searchPrefs)
+        saveSearchPreferences(searchPrefs),
+        saveDailyApplicationCap(dailyCap)
       ]);
       setStatusMsg("All profile and search preferences saved to chrome.storage.local.");
     } catch (error) {
@@ -823,6 +830,17 @@ export function App() {
             />
             Remote only
           </label>
+          <div className="field">
+            <label htmlFor="dailyCap">Daily Logged Application Cap</label>
+            <input
+              id="dailyCap"
+              type="number"
+              min={1}
+              max={200}
+              value={dailyCap}
+              onChange={(e) => setDailyCap(Number(e.target.value) || DEFAULT_DAILY_CAP)}
+            />
+          </div>
         </div>
 
         <button className="btn" type="submit">

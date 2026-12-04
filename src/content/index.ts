@@ -1,10 +1,14 @@
 import type { ExtensionMessage, MessageResponse } from "../types";
 import { detectPlatform } from "../lib/platform";
+import { detectSafetyBlocker } from "../lib/pacing";
 import { getSiteAdapter } from "./adapters";
 import {
-  applyWellfoundFilters,
+  driveWellfoundFilters,
   extractWellfoundJobs,
-  renderWellfoundScores
+  renderWellfoundScores,
+  scoreWellfoundCardsOnPage,
+  startWellfoundScrollScoring,
+  stopWellfoundScrollScoring
 } from "./wellfound";
 
 /** Handles user-triggered messages from the ApplyPilot popup on the active tab. */
@@ -33,13 +37,57 @@ function handleContentMessage(
       return false;
     }
 
+    const safety = detectSafetyBlocker(document, window.location.href);
+    if (safety.blocked) {
+      stopWellfoundScrollScoring();
+      sendResponse({ ok: false, error: safety.reason });
+      return false;
+    }
+
     if (message.type === "APPLY_WELLFOUND_FILTERS") {
       if (platform !== "wellfound") {
         sendResponse({ ok: false, error: "Search filters only apply on Wellfound pages." });
         return false;
       }
-      const result = applyWellfoundFilters(message.filters);
+      void driveWellfoundFilters(document, message.filters).then((result) => {
+        if (result.blockedReason) {
+          sendResponse({ ok: false, error: result.blockedReason });
+        } else {
+          sendResponse({ ok: true, data: result });
+        }
+      });
+      return true;
+    }
+
+    if (message.type === "SCORE_WELLFOUND_PAGE") {
+      if (platform !== "wellfound") {
+        sendResponse({ ok: false, error: "Wellfound card scoring only applies on wellfound.com." });
+        return false;
+      }
+      const result = scoreWellfoundCardsOnPage(
+        document,
+        message.profile,
+        message.prefs,
+        message.resumes,
+        window.location.href
+      );
+      if (result.blockedReason) {
+        stopWellfoundScrollScoring();
+        sendResponse({ ok: false, error: result.blockedReason });
+        return false;
+      }
+      if (message.watchScroll) {
+        startWellfoundScrollScoring(document, message.profile, message.prefs, message.resumes);
+      } else {
+        stopWellfoundScrollScoring();
+      }
       sendResponse({ ok: true, data: result });
+      return false;
+    }
+
+    if (message.type === "STOP_WELLFOUND_SCORING") {
+      stopWellfoundScrollScoring();
+      sendResponse({ ok: true, data: { stopped: true } });
       return false;
     }
 

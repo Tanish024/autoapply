@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <body>
+    <section aria-label="Search Filters">
+      <button type="button">Filters</button>
+      <div>
+        <label for="wf_role">Role</label>
+        <input id="wf_role" type="text" placeholder="Search role" />
+      </div>
+      <div>
+        <label for="wf_loc">Location</label>
+        <input id="wf_loc" type="text" placeholder="Location" />
+      </div>
+      <div>
+        <label for="wf_remote">Remote only</label>
+        <input id="wf_remote" type="checkbox" />
+      </div>
+      <div>
+        <label for="wf_exp">Experience</label>
+        <select id="wf_exp">
+          <option value="">Any</option>
+          <option value="mid">Mid-Level</option>
+          <option value="senior">Senior</option>
+        </select>
+      </div>
+      <button type="button">Apply filters</button>
+    </section>
+
+    <main>
+      <article data-test="JobSearchResult">
+        <a href="/company/acme">Acme AI</a>
+        <a href="/jobs/101">Senior Frontend Engineer</a>
+        <span data-test="Location">Remote</span>
+        <span data-test="Salary">$150k - $180k</span>
+        <p>Looking for 4+ years of experience with TypeScript, React, GraphQL, and Docker.</p>
+      </article>
+      <article data-test="JobSearchResult">
+        <a href="/company/legacy">Legacy Corp</a>
+        <a href="/jobs/102">WordPress Developer</a>
+        <span data-test="Location">Austin, TX</span>
+        <p>Maintain PHP and WordPress marketing sites.</p>
+      </article>
+    </main>
+  </body>
+</html>

@@ -11,8 +11,11 @@ export const STORAGE_KEYS = {
   PROFILE: "applypilot_user_profile",
   SEARCH_PREFS: "applypilot_search_preferences",
   RESUMES: "applypilot_resumes",
-  TRACKER: "applypilot_tracked_applications"
+  TRACKER: "applypilot_tracked_applications",
+  DAILY_CAP: "applypilot_daily_application_cap"
 } as const;
+
+export const DEFAULT_DAILY_CAP = 20;
 
 export const DEFAULT_PROFILE: Profile = {
   fullName: "",
@@ -295,5 +298,40 @@ export async function deleteTrackedApplication(id: string): Promise<TrackedAppli
   } catch (error) {
     console.error("Failed to delete tracked application:", error);
     throw error;
+  }
+}
+
+/** Reads the daily logged application cap (defaults to 20). */
+export async function getDailyApplicationCap(): Promise<number> {
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.DAILY_CAP);
+    const val = Number(result[STORAGE_KEYS.DAILY_CAP]);
+    return Number.isFinite(val) && val > 0 ? Math.floor(val) : DEFAULT_DAILY_CAP;
+  } catch (error) {
+    console.error("Failed to read daily cap:", error);
+    return DEFAULT_DAILY_CAP;
+  }
+}
+
+/** Saves the daily logged application cap to chrome.storage.local. */
+export async function saveDailyApplicationCap(cap: number): Promise<void> {
+  try {
+    const safeCap = Number.isFinite(cap) && cap > 0 ? Math.floor(cap) : DEFAULT_DAILY_CAP;
+    await chrome.storage.local.set({ [STORAGE_KEYS.DAILY_CAP]: safeCap });
+  } catch (error) {
+    console.error("Failed to save daily cap:", error);
+    throw error;
+  }
+}
+
+/** Counts how many applications were logged today (local calendar date). */
+export async function getTodayLoggedCount(): Promise<number> {
+  try {
+    const apps = await getTrackedApplications();
+    const todayPrefix = new Date().toISOString().slice(0, 10);
+    return apps.filter((app) => app.savedAt.startsWith(todayPrefix)).length;
+  } catch (error) {
+    console.error("Failed to count today's logged applications:", error);
+    return 0;
   }
 }

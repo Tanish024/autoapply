@@ -3,19 +3,22 @@ import type {
   AutofillResult,
   ExtensionMessage,
   JobPosting,
-  JobScore,
   MessageResponse,
   StoredResume,
   SupportedPlatform
 } from "../types";
 import { detectPlatform, getPlatformLabel } from "../lib/platform";
 import {
+  DEFAULT_DAILY_CAP,
+  getDailyApplicationCap,
   getProfile,
   getResumes,
   getSearchPreferences,
+  getTodayLoggedCount,
   upsertTrackedApplication
 } from "../lib/storage";
 import { evaluateJobMatch, type ResumeMatchResult } from "../lib/matcher";
+import type { FilterDriveResult, PageScoreResult } from "../content/wellfound";
 
 interface DisplayedMatch {
   jobId: string;
@@ -49,22 +52,29 @@ export function App() {
   const [busy, setBusy] = useState<boolean>(false);
   const [resumes, setResumes] = useState<StoredResume[]>([]);
   const [selectedResumeId, setSelectedResumeId] = useState<string>("");
+  const [watchScroll, setWatchScroll] = useState<boolean>(false);
+  const [todayCount, setTodayCount] = useState<number>(0);
+  const [dailyCap, setDailyCap] = useState<number>(DEFAULT_DAILY_CAP);
   const [matches, setMatches] = useState<DisplayedMatch[]>([]);
   const [jobs, setJobs] = useState<JobPosting[]>([]);
 
   useEffect(() => {
-    /** Inspects the currently open tab and loads stored resumes on popup open. */
+    /** Inspects the currently open tab and loads stored resumes & daily cap on popup open. */
     async function initPopup(): Promise<void> {
       try {
-        const [[tab], storedResumes] = await Promise.all([
+        const [[tab], storedResumes, loggedToday, cap] = await Promise.all([
           chrome.tabs.query({ active: true, currentWindow: true }),
-          getResumes()
+          getResumes(),
+          getTodayLoggedCount(),
+          getDailyApplicationCap()
         ]);
         const url = tab?.url ?? "";
         setPageUrl(url);
         setPageTitle(tab?.title ?? "");
         setPlatform(detectPlatform(url));
         setResumes(storedResumes);
+        setTodayCount(loggedToday);
+        setDailyCap(cap);
         const def = storedResumes.find((r) => r.isDefault) ?? storedResumes[0];
         if (def) {
           setSelectedResumeId(def.id);
@@ -76,26 +86,29 @@ export function App() {
     void initPopup();
   }, []);
 
-  /** Applies saved search filters on the open Wellfound tab. */
+  /** Drives Wellfound filter UI from SearchPreferences on user click. */
   async function handleApplyFilters(): Promise<void> {
     try {
       setBusy(true);
-      setStatus("Applying Wellfound filters...");
+      setStatus("Applying your filters on Wellfound...");
       const filters = await getSearchPreferences();
-      const res = await sendToActiveTab<{ applied: string[] }>({
+      const res = await sendToActiveTab<FilterDriveResult>({
         type: "APPLY_WELLFOUND_FILTERS",
         filters
       });
-      if (!res.ok) {
+      if (!res.ok || !res.data) {
         setStatus(res.error ?? "Failed to apply filters.");
         return;
       }
-      const applied = res.data?.applied ?? [];
-      setStatus(
-        applied.length > 0
-          ? `Applied filters: ${applied.join(", ")}`
-          : "No matching filter inputs found on this page."
-      );
+      const { applied, warnings } = res.data;
+      const parts: string[] = [];
+      if (applied.length > 0) {
+        parts.push(`Applied: ${applied.join(", ")}.`);
+      }
+      if (warnings.length > 0) {
+        parts.push(warnings.join(" "));
+      }
+      setStatus(parts.join(" ") || "No filter changes needed.");
     } catch (error) {
       console.error("Filter action error:", error);
       setStatus("Error applying filters.");
@@ -104,11 +117,43 @@ export function App() {
     }
   }
 
-  /** Scores jobs on the open tab using rule-based matching (no API) and auto-picks best resume. */
-  async function handleScoreJobs(): Promise<void> {
+  /** Scores loaded job cards / page with Part 5 scorer and auto-picks best resume. */
+  async function handleScorePage(): Promise<void> {
     try {
       setBusy(true);
-      setStatus("Extracting jobs from page...");
+      setStatus("Scoring loaded jobs on this page...");
+      const [profile, prefs, storedResumes] = await Promise.all([
+        getProfile(),
+        getSearchPreferences(),
+        getResumes()
+      ]);
+      setResumes(storedResumes);
+
+      if (platform === "wellfound") {
+        const res = await sendToActiveTab<PageScoreResult>({
+          type: "SCORE_WELLFOUND_PAGE",
+          profile,
+          prefs,
+          resumes: storedResumes,
+          watchScroll
+        });
+        if (!res.ok || !res.data) {
+          setStatus(res.error ?? "Failed to score Wellfound page.");
+          return;
+        }
+        const displayed: DisplayedMatch[] = res.data.cards.map((c) => ({
+          jobId: c.jobId,
+          jobTitle: c.title,
+          match: c.result
+        }));
+        setMatches(displayed);
+        if (res.data.cards[0]?.result.resumeId) {
+          setSelectedResumeId(res.data.cards[0].result.resumeId);
+        }
+        setStatus(`Scored ${res.data.scoredCount} card(s) on Wellfound.`);
+        return;
+      }
+
       const extractRes = await sendToActiveTab<JobPosting[]>({ type: "EXTRACT_JOBS" });
       if (!extractRes.ok || !extractRes.data?.length) {
         setStatus(extractRes.error ?? "No jobs found on this page.");
@@ -118,13 +163,6 @@ export function App() {
       const extractedJobs = extractRes.data;
       setJobs(extractedJobs);
 
-      const [profile, prefs, storedResumes] = await Promise.all([
-        getProfile(),
-        getSearchPreferences(),
-        getResumes()
-      ]);
-      setResumes(storedResumes);
-
       const evaluated: DisplayedMatch[] = extractedJobs.map((job) => {
         const evalResult = evaluateJobMatch(job.description, profile, prefs, storedResumes);
         return {
@@ -133,10 +171,8 @@ export function App() {
           match: evalResult.bestResult
         };
       });
-
       setMatches(evaluated);
 
-      // Auto-select highest-scoring resume from the first/primary job
       const topEval = evaluateJobMatch(
         extractedJobs[0].description,
         profile,
@@ -146,20 +182,6 @@ export function App() {
       if (topEval.bestResumeId) {
         setSelectedResumeId(topEval.bestResumeId);
       }
-
-      if (platform === "wellfound") {
-        const badgeScores: JobScore[] = evaluated.map((item) => ({
-          jobId: item.jobId,
-          score: item.match.score,
-          summary:
-            item.match.excludedReason ??
-            `Best: ${item.match.resumeLabel} (${item.match.matched.length} matched)`,
-          matchedSkills: item.match.matched,
-          missingSkills: item.match.missing
-        }));
-        await sendToActiveTab({ type: "RENDER_JOB_SCORES", scores: badgeScores });
-      }
-
       setStatus(
         topEval.bestResumeId
           ? `Scored ${evaluated.length} job(s). Auto-selected "${topEval.bestResult.resumeLabel}" (${topEval.bestResult.score}%).`
@@ -167,9 +189,22 @@ export function App() {
       );
     } catch (error) {
       console.error("Score action error:", error);
-      setStatus("Error scoring jobs.");
+      setStatus("Error scoring page.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Toggles scroll-triggered re-scoring on Wellfound. */
+  async function handleToggleScroll(checked: boolean): Promise<void> {
+    try {
+      setWatchScroll(checked);
+      if (!checked && platform === "wellfound") {
+        await sendToActiveTab({ type: "STOP_WELLFOUND_SCORING" });
+        setStatus("Scroll re-scoring paused.");
+      }
+    } catch (error) {
+      console.error("Failed to toggle scroll scoring:", error);
     }
   }
 
@@ -213,7 +248,7 @@ export function App() {
       const firstJob = jobs[0];
       await upsertTrackedApplication({
         id: `${platform}-${Date.now()}`,
-        title: firstJob?.title || pageTitle || "Untitled Role",
+        title: firstJob?.title || matches[0]?.jobTitle || pageTitle || "Untitled Role",
         company: firstJob?.company || getPlatformLabel(platform),
         url: pageUrl,
         platform,
@@ -221,6 +256,8 @@ export function App() {
         status: "Saved",
         savedAt: new Date().toISOString()
       });
+      const updatedCount = await getTodayLoggedCount();
+      setTodayCount(updatedCount);
       setStatus("Saved to local Application Tracker.");
     } catch (error) {
       console.error("Save tracker error:", error);
@@ -240,6 +277,7 @@ export function App() {
   }
 
   const isSupported = platform !== "unsupported";
+  const nearingCap = todayCount >= Math.floor(dailyCap * 0.8);
 
   return (
     <div className="popup-container">
@@ -248,6 +286,22 @@ export function App() {
         <span className={`badge ${isSupported ? "" : "unsupported"}`}>
           {getPlatformLabel(platform)}
         </span>
+      </div>
+
+      <div className="notice-box">
+        Automation may violate Wellfound&apos;s terms. Use at your own risk. You must review and
+        submit every application yourself.
+      </div>
+
+      <div className="cap-row">
+        <span>
+          Logged today: <strong>{todayCount}</strong> / {dailyCap}
+        </span>
+        {nearingCap && (
+          <span className="cap-warn">
+            {todayCount >= dailyCap ? "Daily cap reached!" : "Nearing daily cap"}
+          </span>
+        )}
       </div>
 
       {resumes.length > 0 && (
@@ -272,16 +326,27 @@ export function App() {
         disabled={busy || platform !== "wellfound"}
         onClick={() => void handleApplyFilters()}
       >
-        Apply Wellfound Filters
+        Apply my filters
       </button>
 
       <button
         className="btn primary"
         disabled={busy || !isSupported}
-        onClick={() => void handleScoreJobs()}
+        onClick={() => void handleScorePage()}
       >
-        Score Match on Page
+        Score this page
       </button>
+
+      {platform === "wellfound" && (
+        <label className="scroll-toggle">
+          <input
+            type="checkbox"
+            checked={watchScroll}
+            onChange={(e) => void handleToggleScroll(e.target.checked)}
+          />
+          Re-score new cards on scroll
+        </label>
+      )}
 
       <button
         className="btn"

@@ -141,6 +141,8 @@ export interface AutofillResult {
 export type ExtensionMessage =
   | { type: "GET_PAGE_INFO" }
   | { type: "APPLY_WELLFOUND_FILTERS"; filters: SearchPreferences }
+  | { type: "SCORE_WELLFOUND_PAGE"; profile: Profile; prefs: SearchPreferences; resumes: StoredResume[]; watchScroll: boolean }
+  | { type: "STOP_WELLFOUND_SCORING" }
   | { type: "EXTRACT_JOBS" }
   | { type: "RENDER_JOB_SCORES"; scores: JobScore[] }
   | { type: "AUTOFILL_FORM"; profile: Profile; resume?: StoredResume | null }
