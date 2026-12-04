@@ -30,15 +30,18 @@ export interface PageScoreResult {
 
 let activeScrollCleanup: (() => void) | null = null;
 
-/** Finds an interactive button or element by visible text or aria-label. */
+/** Finds an interactive button or element by visible text or aria-label (never Submit/Apply). */
 function findButtonByText(root: ParentNode, pattern: RegExp): HTMLElement | null {
   try {
     const candidates = Array.from(
-      root.querySelectorAll<HTMLElement>("button, [role='button']")
+      root.querySelectorAll<HTMLElement>("button:not([type='submit']), [role='button']")
     );
     return (
       candidates.find((el) => {
         const text = `${el.textContent ?? ""} ${el.getAttribute("aria-label") ?? ""}`.trim();
+        if (/submit|apply now|easy apply/i.test(text)) {
+          return false;
+        }
         return pattern.test(text);
       }) ?? null
     );

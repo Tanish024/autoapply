@@ -130,12 +130,38 @@ export interface TrackedApplication {
   notes?: string;
 }
 
+/** Per-site enable/disable toggles and safety/UI preferences. */
+export interface AppSettings {
+  enabledSites: {
+    wellfound: boolean;
+    greenhouse: boolean;
+    lever: boolean;
+    ashby: boolean;
+  };
+  reviewBeforeFill: boolean;
+  theme: "light" | "dark";
+  dailyAiLimit: number;
+}
+
+/** Daily AI API call counter stored in chrome.storage.local. */
+export interface DailyAiUsage {
+  date: string;
+  count: number;
+}
+
+/** Preview item for "Review before fill" mode. */
+export interface AutofillPreviewItem {
+  label: string;
+  value: string;
+}
+
 /** Result returned by an autofill operation. */
 export interface AutofillResult {
   filledCount: number;
   filledFields: string[];
   skippedFields: string[];
   platform: SupportedPlatform;
+  previewItems?: AutofillPreviewItem[];
 }
 
 /** Cached AI generations for a specific job URL. */
@@ -153,7 +179,7 @@ export type ExtensionMessage =
   | { type: "STOP_WELLFOUND_SCORING" }
   | { type: "EXTRACT_JOBS" }
   | { type: "RENDER_JOB_SCORES"; scores: JobScore[] }
-  | { type: "AUTOFILL_FORM"; profile: Profile; resume?: StoredResume | null }
+  | { type: "AUTOFILL_FORM"; profile: Profile; resume?: StoredResume | null; previewOnly?: boolean }
   | { type: "SCORE_JOBS"; jobs: JobPosting[] }
   | {
       type: "GENERATE_COVER_LETTER";

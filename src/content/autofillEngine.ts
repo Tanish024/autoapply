@@ -1,4 +1,10 @@
-import type { AutofillResult, Profile, StoredResume, SupportedPlatform } from "../types";
+import type {
+  AutofillPreviewItem,
+  AutofillResult,
+  Profile,
+  StoredResume,
+  SupportedPlatform
+} from "../types";
 import { matchProfileField } from "../lib/fieldMap";
 import { base64ToUint8Array } from "../lib/resumeParser";
 
@@ -169,6 +175,68 @@ export function assignResumeFile(
   } catch (error) {
     console.error("Failed to assign resume file:", error);
     return false;
+  }
+}
+
+/** Previews which fields will be filled without mutating the DOM (for Review-before-fill mode). */
+export function previewAutofillFields(
+  doc: Document,
+  profile: Profile,
+  resume: StoredResume | null,
+  adapter: SiteAdapter
+): AutofillResult {
+  const previewItems: AutofillPreviewItem[] = [];
+  const skippedFields: string[] = [];
+
+  try {
+    const root = adapter.getFormRoot(doc);
+    const textControls = Array.from(
+      root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+        "input:not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='file']):not([type='radio']):not([type='checkbox']), textarea"
+      )
+    );
+
+    for (const control of textControls) {
+      if (control.disabled || control.readOnly || control.value.trim().length > 0) {
+        continue;
+      }
+      const descriptor = detectFieldDescriptor(control, doc, adapter);
+      const match = matchProfileField(descriptor, profile);
+      if (match) {
+        previewItems.push({ label: match.label, value: match.value });
+      } else {
+        skippedFields.push(descriptor.slice(0, 40) || "unmatched-input");
+      }
+    }
+
+    const fileInputs = Array.from(root.querySelectorAll<HTMLInputElement>("input[type='file']"));
+    for (const fileInput of fileInputs) {
+      if (fileInput.disabled || (fileInput.files && fileInput.files.length > 0)) {
+        continue;
+      }
+      const descriptor = detectFieldDescriptor(fileInput, doc, adapter);
+      const isResumeInput = /resume|cv/i.test(descriptor) || fileInputs.length === 1;
+      if (isResumeInput && resume) {
+        previewItems.push({ label: "Resume File", value: resume.fileName });
+      }
+    }
+
+    return {
+      filledCount: previewItems.length,
+      filledFields: previewItems.map((p) => p.label),
+      skippedFields,
+      platform: adapter.platform,
+      previewItems
+    };
+  } catch (error) {
+    console.error("Failed to preview autofill fields:", error);
+    return {
+      filledCount: 0,
+      filledFields: [],
+      skippedFields,
+      platform: adapter.platform,
+      previewItems
+    };
   }
 }
 

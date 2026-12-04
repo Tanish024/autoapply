@@ -3,11 +3,14 @@ import {
   findDuplicateApplication,
   getActiveResumeText,
   getApiKey,
+  getAppSettings,
   getClaudeModel,
+  getDailyAiUsage,
   getJobAiCache,
   getProfile,
   getResumes,
   getTrackedApplications,
+  incrementDailyAiUsage,
   saveJobAiCache,
   upsertTrackedApplication
 } from "../lib/storage";
@@ -17,18 +20,48 @@ import {
   scoreJobsWithClaude
 } from "../lib/claude";
 
+const AI_CALL_TIMESTAMPS: number[] = [];
+const MAX_AI_CALLS_PER_MINUTE = 10;
+
+/** Enforces per-minute and daily AI call limits before making a live Claude API request. */
+async function checkAiRateLimit(): Promise<void> {
+  try {
+    const now = Date.now();
+    while (AI_CALL_TIMESTAMPS.length > 0 && now - AI_CALL_TIMESTAMPS[0] >= 60_000) {
+      AI_CALL_TIMESTAMPS.shift();
+    }
+    if (AI_CALL_TIMESTAMPS.length >= MAX_AI_CALLS_PER_MINUTE) {
+      throw new Error("AI rate limit reached (max 10 calls/minute). Please wait a moment.");
+    }
+
+    const [settings, usage] = await Promise.all([getAppSettings(), getDailyAiUsage()]);
+    if (usage.count >= settings.dailyAiLimit) {
+      throw new Error(
+        `Daily AI call limit reached (${usage.count}/${settings.dailyAiLimit}). Increase it in Options if needed.`
+      );
+    }
+
+    AI_CALL_TIMESTAMPS.push(now);
+  } catch (error) {
+    console.error("AI rate limit check:", error);
+    throw error;
+  }
+}
+
 /** Handles user-triggered AI requests in the background service worker (with per-job-URL caching). */
 async function processBackgroundMessage(
   message: ExtensionMessage
 ): Promise<MessageResponse> {
   try {
     if (message.type === "SCORE_JOBS") {
+      await checkAiRateLimit();
       const [apiKey, model, resumeText] = await Promise.all([
         getApiKey(),
         getClaudeModel(),
         getActiveResumeText()
       ]);
       const scores = await scoreJobsWithClaude(apiKey, resumeText, message.jobs, model);
+      await incrementDailyAiUsage();
       return { ok: true, data: scores };
     }
 
@@ -38,6 +71,7 @@ async function processBackgroundMessage(
         return { ok: true, data: { text: cached.coverLetter, cached: true } };
       }
 
+      await checkAiRateLimit();
       const [apiKey, model, profile, resumes, fallbackResumeText] = await Promise.all([
         getApiKey(),
         getClaudeModel(),
@@ -61,7 +95,10 @@ async function processBackgroundMessage(
         jobDescription: message.jobDescription
       });
 
-      await saveJobAiCache(message.jobUrl, { coverLetter: text });
+      await Promise.all([
+        saveJobAiCache(message.jobUrl, { coverLetter: text }),
+        incrementDailyAiUsage()
+      ]);
       return { ok: true, data: { text, cached: false } };
     }
 
@@ -73,6 +110,7 @@ async function processBackgroundMessage(
         return { ok: true, data: { text: cachedAnswer, cached: true } };
       }
 
+      await checkAiRateLimit();
       const [apiKey, model, profile, resumeText] = await Promise.all([
         getApiKey(),
         getClaudeModel(),
@@ -91,9 +129,12 @@ async function processBackgroundMessage(
         question: message.question
       });
 
-      await saveJobAiCache(message.jobUrl, {
-        questionAnswers: { [qKey]: text }
-      });
+      await Promise.all([
+        saveJobAiCache(message.jobUrl, {
+          questionAnswers: { [qKey]: text }
+        }),
+        incrementDailyAiUsage()
+      ]);
       return { ok: true, data: { text, cached: false } };
     }
 

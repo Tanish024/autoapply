@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type {
+  AppSettings,
   EducationEntry,
   ExperienceEntry,
   Profile,
@@ -8,6 +9,8 @@ import type {
   StoredResume
 } from "../types";
 import {
+  clearAllData,
+  DEFAULT_APP_SETTINGS,
   DEFAULT_CLAUDE_MODEL,
   DEFAULT_DAILY_CAP,
   DEFAULT_PROFILE,
@@ -15,13 +18,16 @@ import {
   deleteResume,
   exportProfileBundle,
   getApiKey,
+  getAppSettings,
   getClaudeModel,
+  getDailyAiUsage,
   getDailyApplicationCap,
   getProfile,
   getResumes,
   getSearchPreferences,
   importProfileBundle,
   saveApiKey,
+  saveAppSettings,
   saveClaudeModel,
   saveDailyApplicationCap,
   saveProfile,
@@ -57,6 +63,9 @@ export function App() {
   const [searchPrefs, setSearchPrefs] = useState<SearchPreferences>(DEFAULT_SEARCH_PREFERENCES);
   const [resumes, setResumes] = useState<StoredResume[]>([]);
   const [dailyCap, setDailyCap] = useState<number>(DEFAULT_DAILY_CAP);
+  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [aiCallsToday, setAiCallsToday] = useState<number>(0);
+  const [loading, setLoading] = useState<boolean>(true);
   const [resumeLabel, setResumeLabel] = useState<string>("Full Stack");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>("");
@@ -66,13 +75,15 @@ export function App() {
     /** Loads API key, Profile, SearchPreferences, and Resumes from chrome.storage.local. */
     async function loadAll(): Promise<void> {
       try {
-        const [key, model, prof, prefs, storedResumes, cap] = await Promise.all([
+        const [key, model, prof, prefs, storedResumes, cap, settings, aiUsage] = await Promise.all([
           getApiKey(),
           getClaudeModel(),
           getProfile(),
           getSearchPreferences(),
           getResumes(),
-          getDailyApplicationCap()
+          getDailyApplicationCap(),
+          getAppSettings(),
+          getDailyAiUsage()
         ]);
         setApiKey(key);
         setClaudeModel(model);
@@ -80,9 +91,14 @@ export function App() {
         setSearchPrefs(prefs);
         setResumes(storedResumes);
         setDailyCap(cap);
+        setAppSettings(settings);
+        setAiCallsToday(aiUsage.count);
+        document.documentElement.dataset.theme = settings.theme;
       } catch (error) {
         console.error("Failed to load options:", error);
         setErrorMsg("Failed to load saved settings.");
+      } finally {
+        setLoading(false);
       }
     }
     void loadAll();
@@ -98,9 +114,11 @@ export function App() {
         saveClaudeModel(claudeModel),
         saveProfile(profile),
         saveSearchPreferences(searchPrefs),
-        saveDailyApplicationCap(dailyCap)
+        saveDailyApplicationCap(dailyCap),
+        saveAppSettings(appSettings)
       ]);
-      setStatusMsg("All profile and search preferences saved to chrome.storage.local.");
+      document.documentElement.dataset.theme = appSettings.theme;
+      setStatusMsg("All profile, safety, and search preferences saved to chrome.storage.local.");
     } catch (error) {
       console.error("Failed to save settings:", error);
       setErrorMsg("Failed to save settings.");
@@ -236,6 +254,30 @@ export function App() {
     }
   }
 
+  /** Clears all ApplyPilot data from chrome.storage.local after user confirmation. */
+  async function handleClearAllData(): Promise<void> {
+    try {
+      if (!window.confirm("Clear ALL ApplyPilot data (profile, resumes, API key, tracker)?")) {
+        return;
+      }
+      await clearAllData();
+      setApiKey("");
+      setClaudeModel(DEFAULT_CLAUDE_MODEL);
+      setProfile(DEFAULT_PROFILE);
+      setSearchPrefs(DEFAULT_SEARCH_PREFERENCES);
+      setResumes([]);
+      setDailyCap(DEFAULT_DAILY_CAP);
+      setAppSettings(DEFAULT_APP_SETTINGS);
+      setAiCallsToday(0);
+      document.documentElement.dataset.theme = DEFAULT_APP_SETTINGS.theme;
+      setErrorMsg("");
+      setStatusMsg("All local ApplyPilot data cleared.");
+    } catch (error) {
+      console.error("Failed to clear all data:", error);
+      setErrorMsg("Failed to clear all data.");
+    }
+  }
+
   /** Adds a blank education entry to the profile form. */
   function addEducation(): void {
     try {
@@ -307,8 +349,9 @@ export function App() {
         </div>
       </div>
 
-      {statusMsg && <p className="status-msg">{statusMsg}</p>}
-      {errorMsg && <p className="error-msg">{errorMsg}</p>}
+      {loading && <div className="toast">Loading settings...</div>}
+      {statusMsg && <div className="toast success">{statusMsg}</div>}
+      {errorMsg && <div className="toast error">{errorMsg}</div>}
 
       <div className="section">
         <h2>Resume Vault (PDF stored locally as base64)</h2>
@@ -861,9 +904,123 @@ export function App() {
           </div>
         </div>
 
-        <button className="btn" type="submit">
-          Save All Settings
-        </button>
+        <div className="section">
+          <h2>Safety, Site Toggles &amp; Appearance</h2>
+          <div className="grid-2">
+            <div>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={appSettings.enabledSites.wellfound}
+                  onChange={(e) =>
+                    setAppSettings({
+                      ...appSettings,
+                      enabledSites: { ...appSettings.enabledSites, wellfound: e.target.checked }
+                    })
+                  }
+                />
+                Enable on Wellfound
+              </label>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={appSettings.enabledSites.greenhouse}
+                  onChange={(e) =>
+                    setAppSettings({
+                      ...appSettings,
+                      enabledSites: { ...appSettings.enabledSites, greenhouse: e.target.checked }
+                    })
+                  }
+                />
+                Enable on Greenhouse
+              </label>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={appSettings.enabledSites.lever}
+                  onChange={(e) =>
+                    setAppSettings({
+                      ...appSettings,
+                      enabledSites: { ...appSettings.enabledSites, lever: e.target.checked }
+                    })
+                  }
+                />
+                Enable on Lever
+              </label>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={appSettings.enabledSites.ashby}
+                  onChange={(e) =>
+                    setAppSettings({
+                      ...appSettings,
+                      enabledSites: { ...appSettings.enabledSites, ashby: e.target.checked }
+                    })
+                  }
+                />
+                Enable on Ashby
+              </label>
+            </div>
+            <div>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={appSettings.reviewBeforeFill}
+                  onChange={(e) =>
+                    setAppSettings({ ...appSettings, reviewBeforeFill: e.target.checked })
+                  }
+                />
+                Review before fill (preview fields &amp; confirm)
+              </label>
+              <div className="field">
+                <label htmlFor="themeSelect">Theme</label>
+                <select
+                  id="themeSelect"
+                  value={appSettings.theme}
+                  onChange={(e) => {
+                    const theme = e.target.value === "dark" ? "dark" : "light";
+                    setAppSettings({ ...appSettings, theme });
+                    document.documentElement.dataset.theme = theme;
+                  }}
+                >
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="dailyAiLimit">
+                  Daily AI Call Limit (Today: {aiCallsToday} / {appSettings.dailyAiLimit})
+                </label>
+                <input
+                  id="dailyAiLimit"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={appSettings.dailyAiLimit}
+                  onChange={(e) =>
+                    setAppSettings({
+                      ...appSettings,
+                      dailyAiLimit: Math.max(1, Number(e.target.value) || 50)
+                    })
+                  }
+                />
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="btn danger"
+            onClick={() => void handleClearAllData()}
+          >
+            Clear all data
+          </button>
+        </div>
+
+        <div className="actions-row">
+          <button className="btn" type="submit">
+            Save All Settings
+          </button>
+        </div>
       </form>
     </div>
   );

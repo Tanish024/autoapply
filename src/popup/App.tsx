@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import type {
+  AppSettings,
+  AutofillPreviewItem,
   AutofillResult,
   ExtensionMessage,
   JobPosting,
@@ -9,8 +11,11 @@ import type {
 } from "../types";
 import { detectPlatform, getPlatformLabel } from "../lib/platform";
 import {
+  DEFAULT_APP_SETTINGS,
   DEFAULT_DAILY_CAP,
   findDuplicateApplication,
+  getAppSettings,
+  getDailyAiUsage,
   getDailyApplicationCap,
   getProfile,
   getResumes,
@@ -57,6 +62,10 @@ export function App() {
   const [watchScroll, setWatchScroll] = useState<boolean>(false);
   const [todayCount, setTodayCount] = useState<number>(0);
   const [dailyCap, setDailyCap] = useState<number>(DEFAULT_DAILY_CAP);
+  const [aiCount, setAiCount] = useState<number>(0);
+  const [appSettings, setAppSettings] = useState<AppSettings>(DEFAULT_APP_SETTINGS);
+  const [isError, setIsError] = useState<boolean>(false);
+  const [fillPreview, setFillPreview] = useState<AutofillPreviewItem[] | null>(null);
   const [matches, setMatches] = useState<DisplayedMatch[]>([]);
   const [jobs, setJobs] = useState<JobPosting[]>([]);
   const [coverNote, setCoverNote] = useState<string>("");
@@ -66,21 +75,30 @@ export function App() {
     /** Inspects the currently open tab and loads stored resumes & daily cap on popup open. */
     async function initPopup(): Promise<void> {
       try {
-        const [[tab], storedResumes, loggedToday, cap, tracked] = await Promise.all([
+        const [[tab], storedResumes, loggedToday, cap, tracked, settings, aiUsage] = await Promise.all([
           chrome.tabs.query({ active: true, currentWindow: true }),
           getResumes(),
           getTodayLoggedCount(),
           getDailyApplicationCap(),
-          getTrackedApplications()
+          getTrackedApplications(),
+          getAppSettings(),
+          getDailyAiUsage()
         ]);
         const url = tab?.url ?? "";
         const title = tab?.title ?? "";
+        const detected = detectPlatform(url);
         setPageUrl(url);
         setPageTitle(title);
-        setPlatform(detectPlatform(url));
+        setPlatform(detected);
         setResumes(storedResumes);
         setTodayCount(loggedToday);
         setDailyCap(cap);
+        setAppSettings(settings);
+        setAiCount(aiUsage.count);
+        document.documentElement.dataset.theme = settings.theme;
+        if (detected !== "unsupported" && !settings.enabledSites[detected]) {
+          setStatus(`ApplyPilot is disabled for ${getPlatformLabel(detected)} in Options.`);
+        }
         const dup = findDuplicateApplication(tracked, {
           company: "",
           title,
@@ -224,11 +242,13 @@ export function App() {
     }
   }
 
-  /** Autofills application fields using the selected resume without ever submitting. */
-  async function handleAutofill(): Promise<void> {
+  /** Autofills application fields using the selected resume, or previews first if Review-before-fill is on. */
+  async function handleAutofill(forceFill = false): Promise<void> {
     try {
       setBusy(true);
-      setStatus("Autofilling application fields...");
+      setIsError(false);
+      const previewOnly = appSettings.reviewBeforeFill && !forceFill;
+      setStatus(previewOnly ? "Previewing fields to fill..." : "Autofilling application fields...");
       const [profile, storedResumes] = await Promise.all([getProfile(), getResumes()]);
       const chosenResume =
         storedResumes.find((r) => r.id === selectedResumeId) ??
@@ -239,17 +259,26 @@ export function App() {
       const res = await sendToActiveTab<AutofillResult>({
         type: "AUTOFILL_FORM",
         profile,
-        resume: chosenResume
+        resume: chosenResume,
+        previewOnly
       });
       if (!res.ok || !res.data) {
+        setIsError(true);
         setStatus(res.error ?? "Autofill failed.");
         return;
       }
+      if (previewOnly) {
+        setFillPreview(res.data.previewItems ?? []);
+        setStatus(`Preview: ${res.data.filledCount} field(s) ready. Confirm below to fill.`);
+        return;
+      }
+      setFillPreview(null);
       setStatus(
         `${res.data.filledCount} filled, ${res.data.skippedFields.length} skipped. Review before submitting.`
       );
     } catch (error) {
       console.error("Autofill action error:", error);
+      setIsError(true);
       setStatus("Error autofilling form.");
     } finally {
       setBusy(false);
@@ -274,10 +303,14 @@ export function App() {
       } satisfies ExtensionMessage)) as MessageResponse<{ text: string; cached: boolean }>;
 
       if (!aiRes.ok || !aiRes.data?.text) {
+        setIsError(true);
         setStatus(aiRes.error ?? "Failed to generate cover note.");
         return;
       }
+      setIsError(false);
       setCoverNote(aiRes.data.text);
+      const updatedUsage = await getDailyAiUsage();
+      setAiCount(updatedUsage.count);
       setStatus(
         aiRes.data.cached
           ? "Loaded cached cover note for this job."
@@ -340,6 +373,7 @@ export function App() {
   }
 
   const isSupported = platform !== "unsupported";
+  const isSiteEnabled = isSupported && appSettings.enabledSites[platform];
   const nearingCap = todayCount >= Math.floor(dailyCap * 0.8);
 
   return (
@@ -360,7 +394,7 @@ export function App() {
 
       <div className="cap-row">
         <span>
-          Logged today: <strong>{todayCount}</strong> / {dailyCap}
+          Logged: <strong>{todayCount}</strong>/{dailyCap} · AI: <strong>{aiCount}</strong>/{appSettings.dailyAiLimit}
         </span>
         {nearingCap && (
           <span className="cap-warn">
@@ -388,7 +422,7 @@ export function App() {
 
       <button
         className="btn"
-        disabled={busy || platform !== "wellfound"}
+        disabled={busy || !isSiteEnabled || platform !== "wellfound"}
         onClick={() => void handleApplyFilters()}
       >
         Apply my filters
@@ -396,13 +430,13 @@ export function App() {
 
       <button
         className="btn primary"
-        disabled={busy || !isSupported}
+        disabled={busy || !isSiteEnabled}
         onClick={() => void handleScorePage()}
       >
         Score this page
       </button>
 
-      {platform === "wellfound" && (
+      {platform === "wellfound" && isSiteEnabled && (
         <label className="scroll-toggle">
           <input
             type="checkbox"
@@ -415,15 +449,15 @@ export function App() {
 
       <button
         className="btn"
-        disabled={busy || !isSupported}
-        onClick={() => void handleAutofill()}
+        disabled={busy || !isSiteEnabled}
+        onClick={() => void handleAutofill(false)}
       >
-        Autofill Form (Review Only)
+        {appSettings.reviewBeforeFill ? "Preview Autofill" : "Autofill Form (Review Only)"}
       </button>
 
       <button
         className="btn"
-        disabled={busy || !isSupported}
+        disabled={busy || !isSiteEnabled}
         onClick={() => void handleGenerateCoverNote()}
       >
         Generate Cover Note (AI)
@@ -431,13 +465,42 @@ export function App() {
 
       <button
         className="btn"
-        disabled={busy || !isSupported}
+        disabled={busy || !isSiteEnabled}
         onClick={() => void handleSaveToTracker()}
       >
         Save to Tracker
       </button>
 
-      <div className="status-box">{status}</div>
+      <div className={`status-box ${isError ? "error" : ""}`}>
+        {busy ? `Working... ${status}` : status}
+      </div>
+
+      {fillPreview && (
+        <div className="preview-box">
+          <strong>Review Before Fill ({fillPreview.length} field(s))</strong>
+          {fillPreview.length === 0 ? (
+            <span>No matching empty fields detected.</span>
+          ) : (
+            fillPreview.map((item, idx) => (
+              <div key={`${item.label}-${idx}`}>
+                <strong>{item.label}:</strong> {item.value}
+              </div>
+            ))
+          )}
+          <div style={{ display: "flex", gap: "6px" }}>
+            <button
+              className="btn primary"
+              disabled={busy || fillPreview.length === 0}
+              onClick={() => void handleAutofill(true)}
+            >
+              Confirm &amp; Fill
+            </button>
+            <button className="btn" onClick={() => setFillPreview(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {coverNote && (
         <div className="picker-row">

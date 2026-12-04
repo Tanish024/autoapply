@@ -4,6 +4,7 @@ import { getPlatformLabel } from "../lib/platform";
 import {
   deleteTrackedApplication,
   exportApplicationsToCsv,
+  getAppSettings,
   getTrackedApplications,
   upsertTrackedApplication
 } from "../lib/storage";
@@ -21,15 +22,22 @@ export function App() {
   const [applications, setApplications] = useState<TrackedApplication[]>([]);
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<string>("All");
+  const [loading, setLoading] = useState<boolean>(true);
 
   useEffect(() => {
-    /** Loads tracked applications from chrome.storage.local on mount. */
+    /** Loads tracked applications and theme setting from chrome.storage.local on mount. */
     async function loadApplications(): Promise<void> {
       try {
-        const items = await getTrackedApplications();
+        const [items, settings] = await Promise.all([
+          getTrackedApplications(),
+          getAppSettings()
+        ]);
         setApplications(items);
+        document.documentElement.dataset.theme = settings.theme;
       } catch (error) {
         console.error("Failed to load tracked applications:", error);
+      } finally {
+        setLoading(false);
       }
     }
     void loadApplications();
@@ -139,8 +147,12 @@ export function App() {
         </div>
       </div>
 
-      {filteredApplications.length === 0 ? (
-        <p>No matching applications found.</p>
+      {loading ? (
+        <div className="empty-state">Loading applications...</div>
+      ) : filteredApplications.length === 0 ? (
+        <div className="empty-state">
+          No matching applications found. Save a job from the ApplyPilot popup to track it here.
+        </div>
       ) : (
         <table>
           <thead>

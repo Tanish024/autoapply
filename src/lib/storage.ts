@@ -1,4 +1,6 @@
 import type {
+  AppSettings,
+  DailyAiUsage,
   JobAiCacheEntry,
   Profile,
   ProfileExportBundle,
@@ -11,6 +13,8 @@ export const STORAGE_KEYS = {
   API_KEY: "applypilot_claude_api_key",
   CLAUDE_MODEL: "applypilot_claude_model",
   AI_CACHE: "applypilot_ai_cache",
+  AI_USAGE: "applypilot_ai_usage",
+  SETTINGS: "applypilot_app_settings",
   PROFILE: "applypilot_user_profile",
   SEARCH_PREFS: "applypilot_search_preferences",
   RESUMES: "applypilot_resumes",
@@ -20,6 +24,19 @@ export const STORAGE_KEYS = {
 
 export const DEFAULT_CLAUDE_MODEL = "claude-3-5-sonnet-latest";
 export const DEFAULT_DAILY_CAP = 20;
+export const DEFAULT_DAILY_AI_LIMIT = 50;
+
+export const DEFAULT_APP_SETTINGS: AppSettings = {
+  enabledSites: {
+    wellfound: true,
+    greenhouse: true,
+    lever: true,
+    ashby: true
+  },
+  reviewBeforeFill: false,
+  theme: "light",
+  dailyAiLimit: DEFAULT_DAILY_AI_LIMIT
+};
 
 export const DEFAULT_PROFILE: Profile = {
   fullName: "",
@@ -482,6 +499,74 @@ export async function saveJobAiCache(
     return updated;
   } catch (error) {
     console.error("Failed to save job AI cache:", error);
+    throw error;
+  }
+}
+
+/** Reads AppSettings (per-site toggles, reviewBeforeFill, theme, dailyAiLimit). */
+export async function getAppSettings(): Promise<AppSettings> {
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.SETTINGS);
+    const stored = result[STORAGE_KEYS.SETTINGS] as Partial<AppSettings> | undefined;
+    return {
+      ...DEFAULT_APP_SETTINGS,
+      ...(stored ?? {}),
+      enabledSites: {
+        ...DEFAULT_APP_SETTINGS.enabledSites,
+        ...(stored?.enabledSites ?? {})
+      }
+    };
+  } catch (error) {
+    console.error("Failed to read app settings:", error);
+    return { ...DEFAULT_APP_SETTINGS };
+  }
+}
+
+/** Saves AppSettings to chrome.storage.local. */
+export async function saveAppSettings(settings: AppSettings): Promise<void> {
+  try {
+    await chrome.storage.local.set({ [STORAGE_KEYS.SETTINGS]: settings });
+  } catch (error) {
+    console.error("Failed to save app settings:", error);
+    throw error;
+  }
+}
+
+/** Reads today's AI API call count from chrome.storage.local. */
+export async function getDailyAiUsage(): Promise<DailyAiUsage> {
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    const result = await chrome.storage.local.get(STORAGE_KEYS.AI_USAGE);
+    const stored = result[STORAGE_KEYS.AI_USAGE] as Partial<DailyAiUsage> | undefined;
+    if (stored?.date === today && typeof stored.count === "number") {
+      return { date: today, count: stored.count };
+    }
+    return { date: today, count: 0 };
+  } catch (error) {
+    console.error("Failed to read daily AI usage:", error);
+    return { date: today, count: 0 };
+  }
+}
+
+/** Increments today's AI API call count in chrome.storage.local. */
+export async function incrementDailyAiUsage(): Promise<DailyAiUsage> {
+  try {
+    const current = await getDailyAiUsage();
+    const next: DailyAiUsage = { date: current.date, count: current.count + 1 };
+    await chrome.storage.local.set({ [STORAGE_KEYS.AI_USAGE]: next });
+    return next;
+  } catch (error) {
+    console.error("Failed to increment daily AI usage:", error);
+    return { date: new Date().toISOString().slice(0, 10), count: 0 };
+  }
+}
+
+/** Clears all ApplyPilot data from chrome.storage.local. */
+export async function clearAllData(): Promise<void> {
+  try {
+    await chrome.storage.local.clear();
+  } catch (error) {
+    console.error("Failed to clear all local data:", error);
     throw error;
   }
 }

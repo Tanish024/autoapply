@@ -2,6 +2,7 @@ import type { ExtensionMessage, MessageResponse } from "../types";
 import { detectPlatform } from "../lib/platform";
 import { detectSafetyBlocker } from "../lib/pacing";
 import { getSiteAdapter } from "./adapters";
+import { previewAutofillFields } from "./autofillEngine";
 import { attachCustomQuestionAssistants } from "./customQuestions";
 import { attachSubmissionDetector } from "./submissionDetector";
 import {
@@ -117,6 +118,16 @@ function handleContentMessage(
     if (message.type === "AUTOFILL_FORM") {
       // Strictly fills fields only — never submits or clicks Apply.
       const adapter = getSiteAdapter(platform, window.location.href, document);
+      if (message.previewOnly) {
+        const preview = previewAutofillFields(
+          document,
+          message.profile,
+          message.resume ?? null,
+          adapter
+        );
+        sendResponse({ ok: true, data: preview });
+        return false;
+      }
       const result = adapter.fill(document, message.profile, message.resume ?? null);
       const job = adapter.extractJob(document, window.location.href);
       attachCustomQuestionAssistants(document, {
