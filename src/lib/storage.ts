@@ -305,6 +305,78 @@ export async function deleteTrackedApplication(id: string): Promise<TrackedAppli
   }
 }
 
+/** Finds an existing tracked application matching the same URL or company+role. */
+export function findDuplicateApplication(
+  existing: TrackedApplication[],
+  candidate: { company: string; title: string; url: string }
+): TrackedApplication | null {
+  try {
+    const normUrl = normalizeJobCacheKey(candidate.url);
+    const normCompany = candidate.company.trim().toLowerCase();
+    const normTitle = candidate.title.trim().toLowerCase();
+
+    return (
+      existing.find((item) => {
+        if (normUrl && normalizeJobCacheKey(item.url) === normUrl) {
+          return true;
+        }
+        return (
+          normCompany.length > 0 &&
+          normTitle.length > 0 &&
+          item.company.trim().toLowerCase() === normCompany &&
+          item.title.trim().toLowerCase() === normTitle
+        );
+      }) ?? null
+    );
+  } catch (error) {
+    console.error("Failed to check duplicate application:", error);
+    return null;
+  }
+}
+
+/** Escapes a single CSV cell according to RFC 4180. */
+function escapeCsvCell(value: string): string {
+  try {
+    if (/[",\r\n]/.test(value)) {
+      return `"${value.replace(/"/g, '""')}"`;
+    }
+    return value;
+  } catch (error) {
+    console.error("Failed to escape CSV cell:", error);
+    return value;
+  }
+}
+
+/** Exports tracked applications as a CSV string. */
+export function exportApplicationsToCsv(applications: TrackedApplication[]): string {
+  try {
+    const headers = [
+      "Company",
+      "Role",
+      "URL",
+      "Site",
+      "Date",
+      "Resume Used",
+      "Match Score",
+      "Status"
+    ];
+    const rows = applications.map((app) => [
+      escapeCsvCell(app.company),
+      escapeCsvCell(app.title),
+      escapeCsvCell(app.url),
+      escapeCsvCell(app.platform),
+      escapeCsvCell(app.savedAt),
+      escapeCsvCell(app.resumeUsed ?? ""),
+      escapeCsvCell(app.score !== undefined ? String(app.score) : ""),
+      escapeCsvCell(app.status)
+    ]);
+    return [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
+  } catch (error) {
+    console.error("Failed to export applications to CSV:", error);
+    throw error;
+  }
+}
+
 /** Reads the daily logged application cap (defaults to 20). */
 export async function getDailyApplicationCap(): Promise<number> {
   try {

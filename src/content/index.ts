@@ -3,6 +3,7 @@ import { detectPlatform } from "../lib/platform";
 import { detectSafetyBlocker } from "../lib/pacing";
 import { getSiteAdapter } from "./adapters";
 import { attachCustomQuestionAssistants } from "./customQuestions";
+import { attachSubmissionDetector } from "./submissionDetector";
 import {
   driveWellfoundFilters,
   extractWellfoundJobs,
@@ -124,6 +125,13 @@ function handleContentMessage(
         company: job?.company || platform,
         description: job?.description || ""
       });
+      attachSubmissionDetector(document, {
+        url: window.location.href,
+        title: job?.title || document.title,
+        company: job?.company || platform,
+        platform,
+        resumeUsed: message.resume?.label
+      });
       sendResponse({ ok: true, data: result });
       return false;
     }
@@ -141,3 +149,20 @@ function handleContentMessage(
 }
 
 chrome.runtime.onMessage.addListener(handleContentMessage);
+
+// Attach submission detector on supported job/confirmation pages at load.
+try {
+  const initialPlatform = detectPlatform(window.location.href);
+  if (initialPlatform !== "unsupported") {
+    const adapter = getSiteAdapter(initialPlatform, window.location.href, document);
+    const job = adapter.extractJob(document, window.location.href);
+    attachSubmissionDetector(document, {
+      url: window.location.href,
+      title: job?.title || document.title,
+      company: job?.company || initialPlatform,
+      platform: initialPlatform
+    });
+  }
+} catch (error) {
+  console.error("Initial submission detector error:", error);
+}

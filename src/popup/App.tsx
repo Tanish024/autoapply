@@ -10,11 +10,13 @@ import type {
 import { detectPlatform, getPlatformLabel } from "../lib/platform";
 import {
   DEFAULT_DAILY_CAP,
+  findDuplicateApplication,
   getDailyApplicationCap,
   getProfile,
   getResumes,
   getSearchPreferences,
   getTodayLoggedCount,
+  getTrackedApplications,
   upsertTrackedApplication
 } from "../lib/storage";
 import { evaluateJobMatch, type ResumeMatchResult } from "../lib/matcher";
@@ -58,24 +60,37 @@ export function App() {
   const [matches, setMatches] = useState<DisplayedMatch[]>([]);
   const [jobs, setJobs] = useState<JobPosting[]>([]);
   const [coverNote, setCoverNote] = useState<string>("");
+  const [duplicateNotice, setDuplicateNotice] = useState<string>("");
 
   useEffect(() => {
     /** Inspects the currently open tab and loads stored resumes & daily cap on popup open. */
     async function initPopup(): Promise<void> {
       try {
-        const [[tab], storedResumes, loggedToday, cap] = await Promise.all([
+        const [[tab], storedResumes, loggedToday, cap, tracked] = await Promise.all([
           chrome.tabs.query({ active: true, currentWindow: true }),
           getResumes(),
           getTodayLoggedCount(),
-          getDailyApplicationCap()
+          getDailyApplicationCap(),
+          getTrackedApplications()
         ]);
         const url = tab?.url ?? "";
+        const title = tab?.title ?? "";
         setPageUrl(url);
-        setPageTitle(tab?.title ?? "");
+        setPageTitle(title);
         setPlatform(detectPlatform(url));
         setResumes(storedResumes);
         setTodayCount(loggedToday);
         setDailyCap(cap);
+        const dup = findDuplicateApplication(tracked, {
+          company: "",
+          title,
+          url
+        });
+        if (dup) {
+          setDuplicateNotice(
+            `You already applied on ${new Date(dup.savedAt).toLocaleDateString()}.`
+          );
+        }
         const def = storedResumes.find((r) => r.isDefault) ?? storedResumes[0];
         if (def) {
           setSelectedResumeId(def.id);
@@ -282,19 +297,31 @@ export function App() {
       setBusy(true);
       const topScore = matches[0]?.match.score;
       const firstJob = jobs[0];
+      const title = firstJob?.title || matches[0]?.jobTitle || pageTitle || "Untitled Role";
+      const company = firstJob?.company || getPlatformLabel(platform);
+      const chosenResume = resumes.find((r) => r.id === selectedResumeId);
+
+      const existing = await getTrackedApplications();
+      const dup = findDuplicateApplication(existing, { company, title, url: pageUrl });
+      if (dup) {
+        const msg = `You already applied on ${new Date(dup.savedAt).toLocaleDateString()}.`;
+        setDuplicateNotice(msg);
+      }
+
       await upsertTrackedApplication({
-        id: `${platform}-${Date.now()}`,
-        title: firstJob?.title || matches[0]?.jobTitle || pageTitle || "Untitled Role",
-        company: firstJob?.company || getPlatformLabel(platform),
+        id: dup?.id ?? `${platform}-${Date.now()}`,
+        title,
+        company,
         url: pageUrl,
         platform,
+        resumeUsed: chosenResume?.label,
         score: topScore,
-        status: "Saved",
-        savedAt: new Date().toISOString()
+        status: dup?.status ?? "Saved",
+        savedAt: dup?.savedAt ?? new Date().toISOString()
       });
       const updatedCount = await getTodayLoggedCount();
       setTodayCount(updatedCount);
-      setStatus("Saved to local Application Tracker.");
+      setStatus(dup ? `Updated existing entry. ${duplicateNotice || ""}` : "Saved to local Application Tracker.");
     } catch (error) {
       console.error("Save tracker error:", error);
       setStatus("Failed to save application.");
@@ -328,6 +355,8 @@ export function App() {
         Automation may violate Wellfound&apos;s terms. Use at your own risk. You must review and
         submit every application yourself.
       </div>
+
+      {duplicateNotice && <div className="notice-box">{duplicateNotice}</div>}
 
       <div className="cap-row">
         <span>

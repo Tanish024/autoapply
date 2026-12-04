@@ -1,12 +1,15 @@
 import type { ExtensionMessage, MessageResponse } from "../types";
 import {
+  findDuplicateApplication,
   getActiveResumeText,
   getApiKey,
   getClaudeModel,
   getJobAiCache,
   getProfile,
   getResumes,
-  saveJobAiCache
+  getTrackedApplications,
+  saveJobAiCache,
+  upsertTrackedApplication
 } from "../lib/storage";
 import {
   answerCustomQuestion,
@@ -94,6 +97,21 @@ async function processBackgroundMessage(
       return { ok: true, data: { text, cached: false } };
     }
 
+    if (message.type === "CHECK_DUPLICATE_APPLICATION") {
+      const existing = await getTrackedApplications();
+      const duplicate = findDuplicateApplication(existing, {
+        company: message.company,
+        title: message.title,
+        url: message.url
+      });
+      return { ok: true, data: duplicate };
+    }
+
+    if (message.type === "LOG_CONFIRMED_APPLICATION") {
+      const updated = await upsertTrackedApplication(message.application);
+      return { ok: true, data: updated };
+    }
+
     return { ok: false, error: "Unsupported background message." };
   } catch (error) {
     console.error("Background worker error:", error);
@@ -113,7 +131,9 @@ chrome.runtime.onMessage.addListener(
     if (
       message.type === "SCORE_JOBS" ||
       message.type === "GENERATE_COVER_LETTER" ||
-      message.type === "ANSWER_CUSTOM_QUESTION"
+      message.type === "ANSWER_CUSTOM_QUESTION" ||
+      message.type === "CHECK_DUPLICATE_APPLICATION" ||
+      message.type === "LOG_CONFIRMED_APPLICATION"
     ) {
       void processBackgroundMessage(message).then(sendResponse);
       return true;

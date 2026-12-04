@@ -1,23 +1,26 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ApplicationStatus, TrackedApplication } from "../types";
 import { getPlatformLabel } from "../lib/platform";
 import {
   deleteTrackedApplication,
+  exportApplicationsToCsv,
   getTrackedApplications,
   upsertTrackedApplication
 } from "../lib/storage";
 
 const STATUS_OPTIONS: ApplicationStatus[] = [
   "Saved",
-  "Filled",
   "Applied",
   "Interview",
-  "Rejected"
+  "Rejected",
+  "Offer"
 ];
 
-/** ApplyPilot local Application Tracker page. */
+/** ApplyPilot local Application Tracker page with search, filter, inline edit, and CSV export. */
 export function App() {
   const [applications, setApplications] = useState<TrackedApplication[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [statusFilter, setStatusFilter] = useState<string>("All");
 
   useEffect(() => {
     /** Loads tracked applications from chrome.storage.local on mount. */
@@ -32,7 +35,31 @@ export function App() {
     void loadApplications();
   }, []);
 
-  /** Updates the status of a tracked application. */
+  /** Filters tracked applications by search query and status filter. */
+  const filteredApplications = useMemo(() => {
+    try {
+      const q = searchQuery.trim().toLowerCase();
+      return applications.filter((app) => {
+        if (statusFilter !== "All" && app.status !== statusFilter) {
+          return false;
+        }
+        if (!q) {
+          return true;
+        }
+        return (
+          app.title.toLowerCase().includes(q) ||
+          app.company.toLowerCase().includes(q) ||
+          app.platform.toLowerCase().includes(q) ||
+          (app.resumeUsed ?? "").toLowerCase().includes(q)
+        );
+      });
+    } catch (error) {
+      console.error("Failed to filter applications:", error);
+      return applications;
+    }
+  }, [applications, searchQuery, statusFilter]);
+
+  /** Updates the status of a tracked application inline. */
   async function handleStatusChange(
     app: TrackedApplication,
     status: ApplicationStatus
@@ -55,26 +82,81 @@ export function App() {
     }
   }
 
+  /** Exports the currently filtered applications as a downloadable CSV file. */
+  function handleExportCsv(): void {
+    try {
+      const csv = exportApplicationsToCsv(filteredApplications);
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "applypilot-applications.csv";
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Failed to export CSV:", error);
+    }
+  }
+
   return (
     <div className="page">
-      <h1>Application Tracker</h1>
-      {applications.length === 0 ? (
-        <p>No saved applications yet. Use &ldquo;Save to Tracker&rdquo; in the popup.</p>
+      <div className="row-between">
+        <h1>Application Tracker</h1>
+        <button
+          type="button"
+          className="btn secondary"
+          onClick={handleExportCsv}
+          disabled={filteredApplications.length === 0}
+        >
+          Export to CSV
+        </button>
+      </div>
+
+      <div className="grid-2" style={{ marginBottom: "16px" }}>
+        <div className="field">
+          <label htmlFor="trackerSearch">Search</label>
+          <input
+            id="trackerSearch"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Search company, role, site, resume..."
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="trackerStatusFilter">Status Filter</label>
+          <select
+            id="trackerStatusFilter"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+          >
+            <option value="All">All</option>
+            {STATUS_OPTIONS.map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {filteredApplications.length === 0 ? (
+        <p>No matching applications found.</p>
       ) : (
         <table>
           <thead>
             <tr>
               <th>Role</th>
               <th>Company</th>
-              <th>Platform</th>
+              <th>Site</th>
+              <th>Resume Used</th>
               <th>Score</th>
               <th>Status</th>
-              <th>Saved</th>
+              <th>Date</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody>
-            {applications.map((app) => (
+            {filteredApplications.map((app) => (
               <tr key={app.id}>
                 <td>
                   <a href={app.url} target="_blank" rel="noreferrer">
@@ -83,6 +165,7 @@ export function App() {
                 </td>
                 <td>{app.company}</td>
                 <td>{getPlatformLabel(app.platform)}</td>
+                <td>{app.resumeUsed || "—"}</td>
                 <td>{app.score !== undefined ? `${app.score}%` : "—"}</td>
                 <td>
                   <select
@@ -104,7 +187,7 @@ export function App() {
                     className="btn secondary"
                     onClick={() => void handleDelete(app.id)}
                   >
-                    Remove
+                    Delete
                   </button>
                 </td>
               </tr>

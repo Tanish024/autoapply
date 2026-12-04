@@ -114,7 +114,7 @@ export interface JobScore {
 }
 
 /** Application status values in the local tracker. */
-export type ApplicationStatus = "Saved" | "Filled" | "Applied" | "Interview" | "Rejected";
+export type ApplicationStatus = "Saved" | "Applied" | "Interview" | "Rejected" | "Offer";
 
 /** A tracked job application stored in chrome.storage.local. */
 export interface TrackedApplication {
@@ -123,6 +123,7 @@ export interface TrackedApplication {
   company: string;
   url: string;
   platform: SupportedPlatform;
+  resumeUsed?: string;
   score?: number;
   status: ApplicationStatus;
   savedAt: string;
@@ -169,6 +170,16 @@ export type ExtensionMessage =
       company: string;
       jobDescription: string;
       question: string;
+    }
+  | {
+      type: "CHECK_DUPLICATE_APPLICATION";
+      company: string;
+      title: string;
+      url: string;
+    }
+  | {
+      type: "LOG_CONFIRMED_APPLICATION";
+      application: TrackedApplication;
     };
 
 /** Standard response envelope for extension messages. */
