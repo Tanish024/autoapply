@@ -3,18 +3,19 @@
 ## Completed
 - **Project Scaffold & MV3 Setup**: TypeScript, Vite multi-entry, React, ESLint, Vitest, minimum permissions (`storage`, `activeTab`, `scripting`) and restricted host permissions (Wellfound, Greenhouse, Lever, Ashby; no `<all_urls>`, no LinkedIn).
 - **Profile Vault & Search Preferences**:
-  - Defined `Profile` and `SearchPreferences` in `/src/types/index.ts`.
-  - Implemented `chrome.storage.local` helpers, multi-resume PDF base64 vault, and JSON import/export in `/src/lib/storage.ts`.
-  - Built `/src/lib/resumeParser.ts` (`pdfjs-dist` + rule-based extractor) and updated `/src/options/App.tsx`.
+  - Defined `Profile` and `SearchPreferences` in `/src/types/index.ts`, local `chrome.storage.local` helpers + multi-resume vault + JSON import/export in `/src/lib/storage.ts`, PDF parser in `/src/lib/resumeParser.ts`, and Options UI in `/src/options/App.tsx`.
 - **Autofill Engine & Site Adapters**:
-  - Created `/src/lib/fieldMap.ts` and site-agnostic `/src/content/autofillEngine.ts`.
-  - Implemented `detect()`, `fill()`, and `extractJob()` on all four adapters in `/src/content/adapters/` (`greenhouse.ts`, `lever.ts`, `ashby.ts`, `wellfound.ts`, `base.ts`, `index.ts`) using resilient semantic selectors (`label`, `aria-label`, `role`, `fieldset`, `main`, `h1`/`h2`, `[role="dialog"]`).
-  - Added automatic fallback to the generic autofill engine (`fillWithFallback`) if any adapter step fails.
-  - Added HTML fixtures in `/tests/fixtures/` (`greenhouse.html`, `lever.html`, `ashby.html`, `wellfound.html`) and Vitest tests in `/tests/adapters.test.ts`.
+  - Built `/src/lib/fieldMap.ts`, `/src/content/autofillEngine.ts`, and resilient adapters in `/src/content/adapters/` (`greenhouse.ts`, `lever.ts`, `ashby.ts`, `wellfound.ts`, `base.ts`, `index.ts`) with HTML fixtures and tests.
+- **Match Score & Resume Picker**:
+  - Built rule-based keyword & years-of-experience extractor and scorer in `/src/lib/matcher.ts` (no API required).
+  - Compares job descriptions against `Profile.skills`, each `StoredResume`, and `SearchPreferences` (`keywordsInclude[]`, `keywordsExclude[]` forcing score `0` with reason).
+  - Color-coded scores (`green` 70%+, `yellow` 40–69%, `red` <40%) in both Popup UI (`/src/popup/App.tsx`) and Wellfound page badges (`/src/content/wellfound.ts`).
+  - Auto-selects the highest-scoring resume for autofill in the popup with a `<select>` override.
+  - Added unit tests in `/tests/matcher.test.ts`.
 
 ## Assumptions
-- Wellfound's cover note box (`textarea`) is populated with a concise summary built from `Profile.fullName`, `Profile.yearsOfExperience`, and top `Profile.skills` if empty.
-- Greenhouse EEO selects default to `profile.eeo` (`"Decline to answer"` by default) via fuzzy matching.
+- Rule-based scoring is the primary instant scorer in the popup (`Score Match on Page`) so it works offline/without an API key; `src/lib/claude.ts` remains available for optional AI scoring.
+- Matched `keywordsInclude` add a +5% boost (capped at 100%); insufficient years of experience deduct 5% per missing year (capped at -20%).
 
 ## Remaining / Next
-- Load unpacked `dist/` in Chrome (`chrome://extensions`) and verify live Wellfound, Greenhouse, Lever, and Ashby forms.
+- Load unpacked `dist/` in Chrome (`chrome://extensions`) and verify live Wellfound, Greenhouse, Lever, and Ashby workflows end-to-end.

@@ -3,7 +3,7 @@ body {
   font-family: system-ui, -apple-system, sans-serif;
   background: #f8fafc;
   color: #0f172a;
-  width: 340px;
+  width: 350px;
 }
 
 .popup-container {
@@ -37,6 +37,23 @@ body {
 .badge.unsupported {
   background: #f1f5f9;
   color: #64748b;
+}
+
+.picker-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.picker-select {
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 12px;
 }
 
 .btn {
@@ -83,7 +100,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  max-height: 180px;
+  max-height: 200px;
   overflow-y: auto;
 }
 
@@ -91,8 +108,30 @@ body {
   font-size: 12px;
   padding: 8px;
   border-radius: 6px;
-  background: #ffffff;
   border: 1px solid #e2e8f0;
+}
+
+.score-item.green {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.score-item.yellow {
+  background: #fef9c3;
+  border-color: #fde047;
+  color: #854d0e;
+}
+
+.score-item.red {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.kw-line {
+  margin-top: 4px;
+  font-size: 11px;
 }
 
 .footer-links {

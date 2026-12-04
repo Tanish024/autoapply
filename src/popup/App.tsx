@@ -5,6 +5,7 @@ import type {
   JobPosting,
   JobScore,
   MessageResponse,
+  StoredResume,
   SupportedPlatform
 } from "../types";
 import { detectPlatform, getPlatformLabel } from "../lib/platform";
@@ -14,6 +15,13 @@ import {
   getSearchPreferences,
   upsertTrackedApplication
 } from "../lib/storage";
+import { evaluateJobMatch, type ResumeMatchResult } from "../lib/matcher";
+
+interface DisplayedMatch {
+  jobId: string;
+  jobTitle: string;
+  match: ResumeMatchResult;
+}
 
 /** Sends a message to the currently active browser tab. */
 async function sendToActiveTab<T>(message: ExtensionMessage): Promise<MessageResponse<T>> {
@@ -39,23 +47,33 @@ export function App() {
   const [pageUrl, setPageUrl] = useState<string>("");
   const [status, setStatus] = useState<string>("Ready.");
   const [busy, setBusy] = useState<boolean>(false);
-  const [scores, setScores] = useState<JobScore[]>([]);
+  const [resumes, setResumes] = useState<StoredResume[]>([]);
+  const [selectedResumeId, setSelectedResumeId] = useState<string>("");
+  const [matches, setMatches] = useState<DisplayedMatch[]>([]);
   const [jobs, setJobs] = useState<JobPosting[]>([]);
 
   useEffect(() => {
-    /** Inspects the currently open tab on popup open. */
-    async function inspectActiveTab(): Promise<void> {
+    /** Inspects the currently open tab and loads stored resumes on popup open. */
+    async function initPopup(): Promise<void> {
       try {
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        const [[tab], storedResumes] = await Promise.all([
+          chrome.tabs.query({ active: true, currentWindow: true }),
+          getResumes()
+        ]);
         const url = tab?.url ?? "";
         setPageUrl(url);
         setPageTitle(tab?.title ?? "");
         setPlatform(detectPlatform(url));
+        setResumes(storedResumes);
+        const def = storedResumes.find((r) => r.isDefault) ?? storedResumes[0];
+        if (def) {
+          setSelectedResumeId(def.id);
+        }
       } catch (error) {
-        console.error("Failed to inspect active tab:", error);
+        console.error("Failed to initialize popup:", error);
       }
     }
-    void inspectActiveTab();
+    void initPopup();
   }, []);
 
   /** Applies saved search filters on the open Wellfound tab. */
@@ -86,7 +104,7 @@ export function App() {
     }
   }
 
-  /** Extracts jobs from the open tab and scores them against the resume via Claude. */
+  /** Scores jobs on the open tab using rule-based matching (no API) and auto-picks best resume. */
   async function handleScoreJobs(): Promise<void> {
     try {
       setBusy(true);
@@ -97,24 +115,56 @@ export function App() {
         return;
       }
 
-      setJobs(extractRes.data);
-      setStatus(`Scoring ${extractRes.data.length} job(s) with Claude...`);
+      const extractedJobs = extractRes.data;
+      setJobs(extractedJobs);
 
-      const scoreRes = (await chrome.runtime.sendMessage({
-        type: "SCORE_JOBS",
-        jobs: extractRes.data
-      } satisfies ExtensionMessage)) as MessageResponse<JobScore[]>;
+      const [profile, prefs, storedResumes] = await Promise.all([
+        getProfile(),
+        getSearchPreferences(),
+        getResumes()
+      ]);
+      setResumes(storedResumes);
 
-      if (!scoreRes.ok || !scoreRes.data) {
-        setStatus(scoreRes.error ?? "Scoring failed.");
-        return;
+      const evaluated: DisplayedMatch[] = extractedJobs.map((job) => {
+        const evalResult = evaluateJobMatch(job.description, profile, prefs, storedResumes);
+        return {
+          jobId: job.id,
+          jobTitle: job.title,
+          match: evalResult.bestResult
+        };
+      });
+
+      setMatches(evaluated);
+
+      // Auto-select highest-scoring resume from the first/primary job
+      const topEval = evaluateJobMatch(
+        extractedJobs[0].description,
+        profile,
+        prefs,
+        storedResumes
+      );
+      if (topEval.bestResumeId) {
+        setSelectedResumeId(topEval.bestResumeId);
       }
 
-      setScores(scoreRes.data);
       if (platform === "wellfound") {
-        await sendToActiveTab({ type: "RENDER_JOB_SCORES", scores: scoreRes.data });
+        const badgeScores: JobScore[] = evaluated.map((item) => ({
+          jobId: item.jobId,
+          score: item.match.score,
+          summary:
+            item.match.excludedReason ??
+            `Best: ${item.match.resumeLabel} (${item.match.matched.length} matched)`,
+          matchedSkills: item.match.matched,
+          missingSkills: item.match.missing
+        }));
+        await sendToActiveTab({ type: "RENDER_JOB_SCORES", scores: badgeScores });
       }
-      setStatus(`Scored ${scoreRes.data.length} job(s).`);
+
+      setStatus(
+        topEval.bestResumeId
+          ? `Scored ${evaluated.length} job(s). Auto-selected "${topEval.bestResult.resumeLabel}" (${topEval.bestResult.score}%).`
+          : `Scored ${evaluated.length} job(s).`
+      );
     } catch (error) {
       console.error("Score action error:", error);
       setStatus("Error scoring jobs.");
@@ -123,17 +173,22 @@ export function App() {
     }
   }
 
-  /** Autofills application fields on the open tab without ever submitting. */
+  /** Autofills application fields using the selected resume without ever submitting. */
   async function handleAutofill(): Promise<void> {
     try {
       setBusy(true);
       setStatus("Autofilling application fields...");
-      const [profile, resumes] = await Promise.all([getProfile(), getResumes()]);
-      const defaultResume = resumes.find((r) => r.isDefault) ?? resumes[0] ?? null;
+      const [profile, storedResumes] = await Promise.all([getProfile(), getResumes()]);
+      const chosenResume =
+        storedResumes.find((r) => r.id === selectedResumeId) ??
+        storedResumes.find((r) => r.isDefault) ??
+        storedResumes[0] ??
+        null;
+
       const res = await sendToActiveTab<AutofillResult>({
         type: "AUTOFILL_FORM",
         profile,
-        resume: defaultResume
+        resume: chosenResume
       });
       if (!res.ok || !res.data) {
         setStatus(res.error ?? "Autofill failed.");
@@ -154,7 +209,7 @@ export function App() {
   async function handleSaveToTracker(): Promise<void> {
     try {
       setBusy(true);
-      const topScore = scores[0]?.score;
+      const topScore = matches[0]?.match.score;
       const firstJob = jobs[0];
       await upsertTrackedApplication({
         id: `${platform}-${Date.now()}`,
@@ -195,6 +250,23 @@ export function App() {
         </span>
       </div>
 
+      {resumes.length > 0 && (
+        <label className="picker-row">
+          Resume for Autofill
+          <select
+            className="picker-select"
+            value={selectedResumeId}
+            onChange={(e) => setSelectedResumeId(e.target.value)}
+          >
+            {resumes.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.label} ({r.fileName})
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
       <button
         className="btn"
         disabled={busy || platform !== "wellfound"}
@@ -208,7 +280,7 @@ export function App() {
         disabled={busy || !isSupported}
         onClick={() => void handleScoreJobs()}
       >
-        Score Jobs on Page
+        Score Match on Page
       </button>
 
       <button
@@ -229,11 +301,27 @@ export function App() {
 
       <div className="status-box">{status}</div>
 
-      {scores.length > 0 && (
+      {matches.length > 0 && (
         <div className="scores-list">
-          {scores.map((item) => (
-            <div className="score-item" key={item.jobId}>
-              <strong>{item.score}%</strong> — {item.summary}
+          {matches.map((item) => (
+            <div className={`score-item ${item.match.color}`} key={item.jobId}>
+              <strong>
+                {item.match.score}% — {item.jobTitle}
+              </strong>
+              {item.match.excludedReason ? (
+                <div className="kw-line">{item.match.excludedReason}</div>
+              ) : (
+                <>
+                  <div className="kw-line">
+                    <strong>Matched:</strong>{" "}
+                    {item.match.matched.length > 0 ? item.match.matched.join(", ") : "None"}
+                  </div>
+                  <div className="kw-line">
+                    <strong>Missing:</strong>{" "}
+                    {item.match.missing.length > 0 ? item.match.missing.join(", ") : "None"}
+                  </div>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -241,7 +329,7 @@ export function App() {
 
       <div className="footer-links">
         <button className="link-btn" onClick={() => openExtensionPage("src/options/index.html")}>
-          Options & Resume
+          Options &amp; Resume
         </button>
         <button className="link-btn" onClick={() => openExtensionPage("src/tracker/index.html")}>
           Application Tracker

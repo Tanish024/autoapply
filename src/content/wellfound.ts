@@ -98,7 +98,23 @@ export function extractWellfoundJobs(): JobPosting[] {
   }
 }
 
-/** Renders score badges onto matching Wellfound job cards on the page. */
+/** Returns badge colors for green (70+), yellow (40-69), and red (<40). */
+function getBadgePalette(score: number): { bg: string; fg: string; border: string } {
+  try {
+    if (score >= 70) {
+      return { bg: "#dcfce7", fg: "#166534", border: "#86efac" };
+    }
+    if (score >= 40) {
+      return { bg: "#fef9c3", fg: "#854d0e", border: "#fde047" };
+    }
+    return { bg: "#fee2e2", fg: "#991b1b", border: "#fca5a5" };
+  } catch (error) {
+    console.error("Failed to compute badge palette:", error);
+    return { bg: "#eef2ff", fg: "#1e3a8a", border: "#c7d2fe" };
+  }
+}
+
+/** Renders color-coded score badges onto matching Wellfound job cards on the page. */
 export function renderWellfoundScores(scores: JobScore[]): number {
   let rendered = 0;
   try {
@@ -112,12 +128,13 @@ export function renderWellfoundScores(scores: JobScore[]): number {
         existing.remove();
       }
 
+      const palette = getBadgePalette(item.score);
       const badge = document.createElement("div");
       badge.className = "applypilot-score-badge";
       badge.textContent = `ApplyPilot Match: ${item.score}% — ${item.summary}`;
       badge.style.cssText =
-        "margin-top:6px;padding:4px 8px;border-radius:6px;font-size:12px;font-weight:600;" +
-        "background:#eef2ff;color:#1e3a8a;border:1px solid #c7d2fe;";
+        `margin-top:6px;padding:4px 8px;border-radius:6px;font-size:12px;font-weight:600;` +
+        `background:${palette.bg};color:${palette.fg};border:1px solid ${palette.border};`;
       card.prepend(badge);
       rendered += 1;
     }
