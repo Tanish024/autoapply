@@ -30,6 +30,7 @@ import type { FilterDriveResult, PageScoreResult } from "../content/wellfound";
 interface DisplayedMatch {
   jobId: string;
   jobTitle: string;
+  company: string;
   match: ResumeMatchResult;
 }
 
@@ -124,6 +125,7 @@ export function App() {
   async function handleApplyFilters(): Promise<void> {
     try {
       setBusy(true);
+      setIsError(false);
       setStatus("Applying your filters on Wellfound...");
       const filters = await getSearchPreferences();
       const res = await sendToActiveTab<FilterDriveResult>({
@@ -131,6 +133,7 @@ export function App() {
         filters
       });
       if (!res.ok || !res.data) {
+        setIsError(true);
         setStatus(res.error ?? "Failed to apply filters.");
         return;
       }
@@ -145,6 +148,7 @@ export function App() {
       setStatus(parts.join(" ") || "No filter changes needed.");
     } catch (error) {
       console.error("Filter action error:", error);
+      setIsError(true);
       setStatus("Error applying filters.");
     } finally {
       setBusy(false);
@@ -155,6 +159,7 @@ export function App() {
   async function handleScorePage(): Promise<void> {
     try {
       setBusy(true);
+      setIsError(false);
       setStatus("Scoring loaded jobs on this page...");
       const [profile, prefs, storedResumes] = await Promise.all([
         getProfile(),
@@ -172,12 +177,14 @@ export function App() {
           watchScroll
         });
         if (!res.ok || !res.data) {
+          setIsError(true);
           setStatus(res.error ?? "Failed to score Wellfound page.");
           return;
         }
         const displayed: DisplayedMatch[] = res.data.cards.map((c) => ({
           jobId: c.jobId,
           jobTitle: c.title,
+          company: c.company,
           match: c.result
         }));
         setMatches(displayed);
@@ -190,6 +197,7 @@ export function App() {
 
       const extractRes = await sendToActiveTab<JobPosting[]>({ type: "EXTRACT_JOBS" });
       if (!extractRes.ok || !extractRes.data?.length) {
+        setIsError(true);
         setStatus(extractRes.error ?? "No jobs found on this page.");
         return;
       }
@@ -202,6 +210,7 @@ export function App() {
         return {
           jobId: job.id,
           jobTitle: job.title,
+          company: job.company,
           match: evalResult.bestResult
         };
       });
@@ -328,17 +337,20 @@ export function App() {
   async function handleSaveToTracker(): Promise<void> {
     try {
       setBusy(true);
+      setIsError(false);
       const topScore = matches[0]?.match.score;
       const firstJob = jobs[0];
       const title = firstJob?.title || matches[0]?.jobTitle || pageTitle || "Untitled Role";
-      const company = firstJob?.company || getPlatformLabel(platform);
+      const company = firstJob?.company || matches[0]?.company || getPlatformLabel(platform);
       const chosenResume = resumes.find((r) => r.id === selectedResumeId);
 
       const existing = await getTrackedApplications();
       const dup = findDuplicateApplication(existing, { company, title, url: pageUrl });
-      if (dup) {
-        const msg = `You already applied on ${new Date(dup.savedAt).toLocaleDateString()}.`;
-        setDuplicateNotice(msg);
+      const dupMsg = dup
+        ? `You already applied on ${new Date(dup.savedAt).toLocaleDateString()}.`
+        : "";
+      if (dupMsg) {
+        setDuplicateNotice(dupMsg);
       }
 
       await upsertTrackedApplication({
@@ -354,9 +366,10 @@ export function App() {
       });
       const updatedCount = await getTodayLoggedCount();
       setTodayCount(updatedCount);
-      setStatus(dup ? `Updated existing entry. ${duplicateNotice || ""}` : "Saved to local Application Tracker.");
+      setStatus(dupMsg ? `Updated existing entry. ${dupMsg}` : "Saved to local Application Tracker.");
     } catch (error) {
       console.error("Save tracker error:", error);
+      setIsError(true);
       setStatus("Failed to save application.");
     } finally {
       setBusy(false);
@@ -514,8 +527,17 @@ export function App() {
           <button
             className="btn secondary"
             onClick={() => {
-              void navigator.clipboard?.writeText(coverNote);
-              setStatus("Copied cover note to clipboard.");
+              void (async () => {
+                try {
+                  await navigator.clipboard?.writeText(coverNote);
+                  setIsError(false);
+                  setStatus("Copied cover note to clipboard.");
+                } catch (err) {
+                  console.error("Clipboard copy failed:", err);
+                  setIsError(true);
+                  setStatus("Failed to copy cover note.");
+                }
+              })();
             }}
           >
             Copy Cover Note

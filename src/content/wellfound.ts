@@ -7,7 +7,7 @@ import type {
 } from "../types";
 import { evaluateJobMatch, type ResumeMatchResult } from "../lib/matcher";
 import { ActionPacer, detectSafetyBlocker } from "../lib/pacing";
-import { fuzzyMatchOption, setNativeValue } from "./autofillEngine";
+import { findLabelForElement, fuzzyMatchOption, setNativeValue } from "./autofillEngine";
 
 export interface FilterDriveResult {
   applied: string[];
@@ -62,7 +62,7 @@ function findControlByLabel(
       doc.querySelectorAll<HTMLInputElement | HTMLSelectElement>(selector)
     );
     for (const el of controls) {
-      const labelEl = el.id ? doc.querySelector(`label[for="${el.id}"]`) : null;
+      const labelEl = findLabelForElement(doc, el);
       const descriptor = [
         labelEl?.textContent ?? "",
         el.closest("label")?.textContent ?? "",
@@ -264,8 +264,20 @@ export function renderWellfoundSidePanel(
       `box-shadow:0 8px 24px rgba(15,23,42,0.14);font-family:system-ui,sans-serif;font-size:12px;color:#0f172a;`;
 
     const header = doc.createElement("div");
-    header.style.cssText = `font-weight:700;font-size:14px;padding:6px 8px;border-radius:6px;background:${palette.bg};color:${palette.fg};margin-bottom:8px;`;
-    header.textContent = `${result.score}% Match — ${jobTitle}`;
+    header.style.cssText = `display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:14px;padding:6px 8px;border-radius:6px;background:${palette.bg};color:${palette.fg};margin-bottom:8px;`;
+
+    const titleSpan = doc.createElement("span");
+    titleSpan.textContent = `${result.score}% Match — ${jobTitle}`;
+
+    const closeBtn = doc.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.textContent = "×";
+    closeBtn.setAttribute("aria-label", "Close ApplyPilot panel");
+    closeBtn.style.cssText =
+      "background:none;border:none;font-size:16px;font-weight:700;cursor:pointer;color:inherit;padding:0 4px;";
+    closeBtn.addEventListener("click", () => panel.remove());
+
+    header.append(titleSpan, closeBtn);
 
     const matchedDiv = doc.createElement("div");
     matchedDiv.style.marginBottom = "6px";
@@ -305,6 +317,9 @@ export function scoreWellfoundCardsOnPage(
     );
 
     cardNodes.forEach((card, index) => {
+      if (card.getAttribute("data-applypilot-scored") === "true") {
+        return;
+      }
       const titleEl = card.querySelector<HTMLElement>(
         "a[href*='/jobs/'], h2, h3, [data-test='JobTitle']"
       );
@@ -320,6 +335,7 @@ export function scoreWellfoundCardsOnPage(
       const snippet = (card.textContent ?? "").replace(/\s+/g, " ").trim();
       const jobId = card.getAttribute("data-applypilot-id") || `wf-card-${index}`;
       card.setAttribute("data-applypilot-id", jobId);
+      card.setAttribute("data-applypilot-scored", "true");
 
       const evaluation = evaluateJobMatch(snippet, profile, prefs, resumes);
       const best = evaluation.bestResult;

@@ -82,19 +82,42 @@ describe("safety, settings, and review-before-fill", () => {
     expect(applyClicked).toBe(false);
   });
 
-  it("previews fields without mutating DOM in review-before-fill mode", () => {
+  it("previews inputs, selects, radios, checkboxes, and special-char IDs without mutating DOM", () => {
     document.body.innerHTML = `
       <form>
-        <label for="email">Email</label>
-        <input id="email" type="email" />
+        <label for="email:r1:">Email</label>
+        <input id="email:r1:" type="email" />
+        <label for="eeo_gender">Gender</label>
+        <select id="eeo_gender">
+          <option value="">Select</option>
+          <option value="decline">Decline to answer</option>
+        </select>
+        <fieldset>
+          <legend>Authorized to work?</legend>
+          <label><input type="radio" name="auth" value="yes" /> Yes</label>
+        </fieldset>
+        <label for="auth_cb">Legally authorized to work</label>
+        <input id="auth_cb" type="checkbox" />
       </form>
     `;
-    const profile = { ...DEFAULT_PROFILE, email: "ada@example.com" };
+    const profile = {
+      ...DEFAULT_PROFILE,
+      email: "ada@example.com",
+      workAuthorization: "Yes"
+    };
     const preview = previewAutofillFields(document, profile, null, getSiteAdapter("ashby"));
 
-    expect(preview.filledCount).toBe(1);
-    expect(preview.previewItems?.[0]).toEqual({ label: "Email", value: "ada@example.com" });
-    expect((document.getElementById("email") as HTMLInputElement).value).toBe("");
+    expect(preview.filledCount).toBe(4);
+    expect(preview.previewItems).toEqual(
+      expect.arrayContaining([
+        { label: "Email", value: "ada@example.com" },
+        { label: "EEO Gender", value: "Decline to answer" },
+        { label: "Authorized to Work", value: "Yes" },
+        { label: "Authorized to Work", value: "Checked" }
+      ])
+    );
+    expect((document.getElementById("email:r1:") as HTMLInputElement).value).toBe("");
+    expect((document.getElementById("eeo_gender") as HTMLSelectElement).value).toBe("");
   });
 
   it("persists per-site toggles, AI daily usage counter, and clears all data", async () => {

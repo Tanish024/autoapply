@@ -294,7 +294,12 @@ export async function getTrackedApplications(): Promise<TrackedApplication[]> {
 export async function upsertTrackedApplication(app: TrackedApplication): Promise<TrackedApplication[]> {
   try {
     const existing = await getTrackedApplications();
-    const index = existing.findIndex((item) => item.id === app.id || item.url === app.url);
+    const normAppUrl = app.url.trim() ? normalizeJobCacheKey(app.url) : "";
+    const index = existing.findIndex(
+      (item) =>
+        item.id === app.id ||
+        (Boolean(normAppUrl) && normalizeJobCacheKey(item.url) === normAppUrl)
+    );
     const updated = [...existing];
     if (index >= 0) {
       updated[index] = { ...existing[index], ...app };

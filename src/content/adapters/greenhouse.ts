@@ -1,5 +1,6 @@
 import type { AutofillResult, JobPosting, Profile, StoredResume } from "../../types";
 import { detectPlatform } from "../../lib/platform";
+import { findLabelForElement } from "../autofillEngine";
 import { fillEeoControl, fillWithFallback, type SiteJobAdapter } from "./base";
 
 /** Greenhouse adapter supporting boards.greenhouse.io & job-boards.greenhouse.io, custom questions, and EEO. */
@@ -45,7 +46,7 @@ export const greenhouseAdapter: SiteJobAdapter = {
       const selects = Array.from(root.querySelectorAll<HTMLSelectElement>("select"));
       for (const select of selects) {
         const label =
-          (select.id ? doc.querySelector(`label[for="${select.id}"]`)?.textContent : "") ||
+          findLabelForElement(doc, select)?.textContent ||
           select.getAttribute("aria-label") ||
           select.closest("fieldset, div")?.querySelector("label, legend")?.textContent ||
           "";

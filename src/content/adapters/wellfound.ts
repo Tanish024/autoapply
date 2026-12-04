@@ -1,6 +1,6 @@
 import type { AutofillResult, JobPosting, Profile, StoredResume } from "../../types";
 import { detectPlatform } from "../../lib/platform";
-import { highlightElement, setNativeValue } from "../autofillEngine";
+import { findLabelForElement, highlightElement, setNativeValue } from "../autofillEngine";
 import { fillWithFallback, type SiteJobAdapter } from "./base";
 
 /** Builds a concise cover note from the user's Profile for Wellfound's note/message box. */
@@ -74,7 +74,7 @@ export const wellfoundAdapter: SiteJobAdapter = {
           textarea.id,
           textarea.placeholder,
           textarea.getAttribute("aria-label") ?? "",
-          textarea.id ? doc.querySelector(`label[for="${textarea.id}"]`)?.textContent ?? "" : "",
+          findLabelForElement(doc, textarea)?.textContent ?? "",
           textarea.closest("div")?.querySelector("label, p")?.textContent ?? ""
         ]
           .join(" ")

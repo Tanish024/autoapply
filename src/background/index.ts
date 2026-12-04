@@ -54,12 +54,15 @@ async function processBackgroundMessage(
 ): Promise<MessageResponse> {
   try {
     if (message.type === "SCORE_JOBS") {
-      await checkAiRateLimit();
       const [apiKey, model, resumeText] = await Promise.all([
         getApiKey(),
         getClaudeModel(),
         getActiveResumeText()
       ]);
+      if (!apiKey.trim()) {
+        throw new Error("Missing Claude API key. Please add your key in Options.");
+      }
+      await checkAiRateLimit();
       const scores = await scoreJobsWithClaude(apiKey, resumeText, message.jobs, model);
       await incrementDailyAiUsage();
       return { ok: true, data: scores };
@@ -71,7 +74,6 @@ async function processBackgroundMessage(
         return { ok: true, data: { text: cached.coverLetter, cached: true } };
       }
 
-      await checkAiRateLimit();
       const [apiKey, model, profile, resumes, fallbackResumeText] = await Promise.all([
         getApiKey(),
         getClaudeModel(),
@@ -79,6 +81,10 @@ async function processBackgroundMessage(
         getResumes(),
         getActiveResumeText()
       ]);
+      if (!apiKey.trim()) {
+        throw new Error("Missing Claude API key. Please add your key in Options.");
+      }
+      await checkAiRateLimit();
 
       const chosenResume = message.resumeId
         ? resumes.find((r) => r.id === message.resumeId)
@@ -110,13 +116,16 @@ async function processBackgroundMessage(
         return { ok: true, data: { text: cachedAnswer, cached: true } };
       }
 
-      await checkAiRateLimit();
       const [apiKey, model, profile, resumeText] = await Promise.all([
         getApiKey(),
         getClaudeModel(),
         getProfile(),
         getActiveResumeText()
       ]);
+      if (!apiKey.trim()) {
+        throw new Error("Missing Claude API key. Please add your key in Options.");
+      }
+      await checkAiRateLimit();
 
       const text = await answerCustomQuestion({
         apiKey,

@@ -6,7 +6,7 @@ import type {
   SupportedPlatform
 } from "../types";
 import { matchProfileField } from "../lib/fieldMap";
-import { base64ToUint8Array } from "../lib/resumeParser";
+import { base64ToUint8Array } from "../lib/base64";
 
 export interface SiteAdapter {
   platform: SupportedPlatform;
@@ -68,6 +68,27 @@ export function setNativeValue(
   }
 }
 
+/** Safely looks up a label[for=...] element without throwing on special ID characters. */
+export function findLabelForElement(
+  doc: Document,
+  element: HTMLElement
+): HTMLLabelElement | null {
+  try {
+    const id = element.id;
+    if (!id) {
+      return null;
+    }
+    const escapedId =
+      typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(id)
+        : id.replace(/["\\]/g, "\\$&");
+    return doc.querySelector<HTMLLabelElement>(`label[for="${escapedId}"]`);
+  } catch (error) {
+    console.error("Failed to find label for element:", error);
+    return null;
+  }
+}
+
 /** Collects label, aria-label, placeholder, name, id, and nearby text for a field. */
 export function detectFieldDescriptor(
   element: HTMLElement,
@@ -76,14 +97,19 @@ export function detectFieldDescriptor(
 ): string {
   try {
     const id = element.id;
-    const escapedId =
-      typeof CSS !== "undefined" && typeof CSS.escape === "function" ? CSS.escape(id) : id;
-    const labelEl = id ? doc.querySelector(`label[for="${escapedId}"]`) : null;
+    const labelEl = findLabelForElement(doc, element);
     const parentLabel = element.closest("label");
     const fieldsetLegend = element.closest("fieldset")?.querySelector("legend");
     const prevText = element.previousElementSibling?.textContent ?? "";
-    const parentText =
-      element.parentElement?.querySelector("label, span, p, div")?.textContent ?? "";
+    const parentEl = element.parentElement;
+    const isSingleFieldWrapper =
+      parentEl &&
+      parentEl.tagName !== "FORM" &&
+      parentEl.tagName !== "BODY" &&
+      parentEl.querySelectorAll("input, select, textarea").length <= 1;
+    const parentText = isSingleFieldWrapper
+      ? (parentEl.querySelector("label, span, p, div")?.textContent ?? "")
+      : "";
     const extra = adapter?.getExtraDescriptor ? adapter.getExtraDescriptor(element) : "";
 
     return [
@@ -209,6 +235,65 @@ export function previewAutofillFields(
       }
     }
 
+    const selects = Array.from(root.querySelectorAll<HTMLSelectElement>("select"));
+    for (const select of selects) {
+      if (select.disabled || (select.selectedIndex > 0 && select.value.trim().length > 0)) {
+        continue;
+      }
+      const descriptor = detectFieldDescriptor(select, doc, adapter);
+      const match = matchProfileField(descriptor, profile);
+      const optionLabels = Array.from(select.options).map(
+        (opt) => opt.textContent?.trim() || opt.value
+      );
+      const matchedIdx = match ? fuzzyMatchOption(match.value, optionLabels) : -1;
+      if (match && matchedIdx >= 0) {
+        previewItems.push({ label: match.label, value: optionLabels[matchedIdx] });
+      } else {
+        skippedFields.push(descriptor.slice(0, 40) || "unmatched-select");
+      }
+    }
+
+    const radios = Array.from(root.querySelectorAll<HTMLInputElement>("input[type='radio']"));
+    const radioGroups = new Map<string, HTMLInputElement[]>();
+    radios.forEach((radio, idx) => {
+      const groupName = radio.name || `radio-group-${idx}`;
+      const list = radioGroups.get(groupName) ?? [];
+      list.push(radio);
+      radioGroups.set(groupName, list);
+    });
+    for (const [, group] of radioGroups) {
+      if (group.some((r) => r.checked)) {
+        continue;
+      }
+      const descriptor = detectFieldDescriptor(group[0], doc, adapter);
+      const match = matchProfileField(descriptor, profile);
+      const labels = group.map((r) => {
+        const label = findLabelForElement(doc, r) ?? r.closest("label");
+        return label?.textContent?.trim() || r.value;
+      });
+      const matchedIdx = match ? fuzzyMatchOption(match.value, labels) : -1;
+      if (match && matchedIdx >= 0) {
+        previewItems.push({ label: match.label, value: labels[matchedIdx] });
+      } else {
+        skippedFields.push(descriptor.slice(0, 40) || "unmatched-radio");
+      }
+    }
+
+    const checkboxes = Array.from(
+      root.querySelectorAll<HTMLInputElement>("input[type='checkbox']")
+    );
+    for (const checkbox of checkboxes) {
+      if (checkbox.disabled || checkbox.checked) {
+        continue;
+      }
+      const descriptor = detectFieldDescriptor(checkbox, doc, adapter);
+      const match = matchProfileField(descriptor, profile);
+      const truthy = match && /^(yes|true|authorized|1|agree)/i.test(match.value.trim());
+      if (match && truthy) {
+        previewItems.push({ label: match.label, value: "Checked" });
+      }
+    }
+
     const fileInputs = Array.from(root.querySelectorAll<HTMLInputElement>("input[type='file']"));
     for (const fileInput of fileInputs) {
       if (fileInput.disabled || (fileInput.files && fileInput.files.length > 0)) {
@@ -326,7 +411,7 @@ export function runAutofillEngine(
       const descriptor = detectFieldDescriptor(group[0], doc, adapter);
       const match = matchProfileField(descriptor, profile);
       const labels = group.map((r) => {
-        const label = r.id ? doc.querySelector(`label[for="${r.id}"]`) : r.closest("label");
+        const label = findLabelForElement(doc, r) ?? r.closest("label");
         return label?.textContent?.trim() || r.value;
       });
       const matchedIdx = match ? fuzzyMatchOption(match.value, labels) : -1;

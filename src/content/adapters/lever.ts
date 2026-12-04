@@ -1,6 +1,6 @@
 import type { AutofillResult, JobPosting, Profile, StoredResume } from "../../types";
 import { detectPlatform } from "../../lib/platform";
-import { highlightElement, setNativeValue } from "../autofillEngine";
+import { findLabelForElement, highlightElement, setNativeValue } from "../autofillEngine";
 import { fillWithFallback, type SiteJobAdapter } from "./base";
 
 /** Lever adapter supporting jobs.lever.co, including the single "Full name" field. */
@@ -52,7 +52,7 @@ export const leverAdapter: SiteJobAdapter = {
           continue;
         }
         const label =
-          (input.id ? doc.querySelector(`label[for="${input.id}"]`)?.textContent : "") ||
+          findLabelForElement(doc, input)?.textContent ||
           input.closest("label, li, div")?.textContent ||
           input.name ||
           "";
